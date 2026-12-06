@@ -1,0 +1,19 @@
+package.json
+  s_9bb9fba656f301::t_420c8228a28547 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "32c6bdeb81f496e3c6e61dfa4ab91737a985ec30",
+  "prompts": {},
+  "sessions": {
+    "s_9bb9fba656f301": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c715d1b5-4145-471b-b533-abffef83e703",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
