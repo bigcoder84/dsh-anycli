@@ -34,7 +34,10 @@ SOFTWARE.
 a model's maker apart in a CLI's model list. The names and marks belong to their owners, are
 not covered by this project's MIT license, and imply no endorsement. A model whose maker is
 not public (for example an anonymous launch such as Space-Bunny) gets a neutral question-mark
-glyph drawn by this project, never another party's logo.
+glyph drawn by this project, never another party's logo. The plugin's own icon,
+`assets/logo.svg`, stacks the Claude, OpenAI (for Codex) and Pi marks from the same sources
+above a prompt drawn by this project, to show which kind of CLI it brings into DSH; the same
+ownership and no-endorsement terms apply there.
 - Xiaomi MiMo: lobe-icons ships only a wordmark, which is unreadable at the 14px the model
   menu uses. The orange monogram tile in `marks.tsx` is drawn by this project; no third-party
   path is used for it.
