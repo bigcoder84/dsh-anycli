@@ -1,0 +1,82 @@
+tests/plugin-usage-route.test.ts
+  s_4f6d9909f204a7::t_4e154d927f9faf 7,29
+tests/git/git-routes.test.ts
+  s_4f6d9909f204a7::t_0330343c6d526c 10,13,20
+src/mode-routes.ts
+  s_4f6d9909f204a7::t_cbf464694646d2 5-6
+  s_4f6d9909f204a7::t_ed732e7e9e52ae 15-16,82,86,135
+tests/fixtures/route-connection.ts
+  s_4f6d9909f204a7::t_07d74bdd75d077 1-9,12-34
+  s_4f6d9909f204a7::t_f539e68e3f3c50 10-11
+src/index.ts
+  s_4f6d9909f204a7::t_5e2a5988a534f2 53-54,81
+src/client/release-notes/v1.0.1.ts
+  s_4f6d9909f204a7::t_429b11d8814ad4 13-20
+  s_248eb4fbeb409d::t_bc05ba67c7e651 12
+tests/route-auth.test.ts
+  s_4f6d9909f204a7::t_f539e68e3f3c50 7-10
+  s_4f6d9909f204a7::t_dd730265dbe603 1-6,11-62
+tests/plugin-mode-route.test.ts
+  s_4f6d9909f204a7::t_4e154d927f9faf 9,71
+tests/background-route.test.ts
+  s_4f6d9909f204a7::t_0330343c6d526c 7,72,156
+src/route-auth.ts
+  s_4f6d9909f204a7::t_6e270245d15fc9 1-48
+docs/release-notes/v1.0.1.md
+  s_4f6d9909f204a7::t_fcad247eb07b19 7-12
+src/git/git-routes.ts
+  s_4f6d9909f204a7::t_cbf464694646d2 2-5
+  s_4f6d9909f204a7::t_ed732e7e9e52ae 13-14,62,66
+src/usage/usage-routes.ts
+  s_4f6d9909f204a7::t_5e2a5988a534f2 40,44
+src/commit/commit-route.ts
+  s_4f6d9909f204a7::t_cbf464694646d2 5-6
+  s_4f6d9909f204a7::t_ed732e7e9e52ae 17-18,112,115,150
+tests/cli-switch-routes.test.ts
+  s_4f6d9909f204a7::t_0330343c6d526c 7,47
+tests/mode-routes.test.ts
+  s_4f6d9909f204a7::t_0330343c6d526c 8,67,86
+tests/plugin.test.ts
+  s_4f6d9909f204a7::t_4e154d927f9faf 15,628
+tests/commit/commit-route.test.ts
+  s_4f6d9909f204a7::t_0330343c6d526c 13,102,199
+tests/plugin-switch-route.test.ts
+  s_4f6d9909f204a7::t_4e154d927f9faf 8,26
+  s_4f6d9909f204a7::t_e80e56c0f54b25 52-69
+src/background-route.ts
+  s_4f6d9909f204a7::t_cbf464694646d2 5,40
+  s_4f6d9909f204a7::t_ed732e7e9e52ae 14-15,126,130,166
+src/cli-switch-routes.ts
+  s_4f6d9909f204a7::t_cbf464694646d2 4-5,37
+  s_4f6d9909f204a7::t_ed732e7e9e52ae 13-14,93,97,127
+tests/context-route.test.ts
+  s_4f6d9909f204a7::t_0330343c6d526c 5
+  s_4f6d9909f204a7::t_f539e68e3f3c50 25
+src/context-route.ts
+  s_4f6d9909f204a7::t_ed732e7e9e52ae 12-13,49,52,84
+  s_4f6d9909f204a7::t_cbf464694646d2 4-5,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "334d02bd4f90fd59439c968ba958a13d54e0f556",
+  "prompts": {},
+  "sessions": {
+    "s_248eb4fbeb409d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b0fa7cd-47e1-4395-9191-6d0fdf815b2d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    },
+    "s_4f6d9909f204a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99cb370b-b7b5-433f-a9c5-e171692dedfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
