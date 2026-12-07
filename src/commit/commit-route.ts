@@ -7,7 +7,7 @@
  * @module dsh-anycli/commit/commit-route
  */
 
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { COMMIT_MESSAGE_ROUTE } from '../constants.ts'
 import { GitRequestError, asBody } from '../git/git-requests.ts'
 import { repoRoot } from '../git/git-read.ts'
@@ -15,7 +15,7 @@ import { GitError } from '../git/git-run.ts'
 import type { Spawn } from '../git/git-run.ts'
 import { BodyTooLarge, messageOf, readJson, sendJson } from '../route-json.ts'
 import { refuseUnadmitted } from '../route-auth.ts'
-import type { RouteConnection } from '../route-auth.ts'
+import type { RouteConnection, RouteHandler } from '../route-auth.ts'
 import { collectChanges } from './commit-changes.ts'
 import { CommitSuggestError, suggestCommitMessage } from './commit-suggest.ts'
 import type { SuggestLlm, Suggestion } from './commit-suggest.ts'
@@ -38,11 +38,7 @@ export interface CommitRouteDeps {
 }
 
 interface CommitWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+  register(route: { kind: 'prefix'; path: string; handler: RouteHandler }): () => void
 }
 /** Relative, without `..`; the status check later keeps only files git reports anyway. */
 function pathsOf(value: unknown): string[] {
@@ -107,12 +103,9 @@ async function answer(deps: CommitRouteDeps, req: IncomingMessage, signal: Abort
  * @param connection - the harness's trust check.
  * @returns the request handler.
  */
-export function commitMessageHandler(
-  deps: CommitRouteDeps,
-  connection: RouteConnection,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    if (refuseUnadmitted(connection, req, res)) return
+export function commitMessageHandler(deps: CommitRouteDeps, connection: RouteConnection): RouteHandler {
+  return async (req, res, peer) => {
+    if (refuseUnadmitted(connection, req, res, peer)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return

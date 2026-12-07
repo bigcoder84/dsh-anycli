@@ -22,6 +22,8 @@ export const url = (path: string): string => `http://localhost${path}`
 
 export interface RouteCall {
   readonly method?: string
+  /** The Peer DSH 0.2.3's web server admitted; 0.2.2 hands the route none. */
+  readonly peer?: { readonly principal: { readonly kind: string } }
   readonly path: string
   readonly headers?: Readonly<Record<string, string>>
   readonly body?: string | readonly Buffer[]
@@ -35,8 +37,8 @@ export interface RouteReply {
 
 /** Call a Node route handler with a fake request and capture what it writes. */
 export async function callRoute(
-  handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
-  { method = 'GET', path, headers = {}, body = '' }: RouteCall,
+  handler: (req: IncomingMessage, res: ServerResponse, peer?: RouteCall['peer']) => Promise<void>,
+  { method = 'GET', path, headers = {}, body = '', peer }: RouteCall,
 ): Promise<RouteReply> {
   const chunks = typeof body === 'string' ? (body === '' ? [] : [Buffer.from(body)]) : body
   const req = Object.assign(Readable.from(chunks), { method, url: path, headers }) as unknown as IncomingMessage
@@ -50,6 +52,6 @@ export async function callRoute(
       captured.text = chunk ?? ''
     },
   } as unknown as ServerResponse
-  await handler(req, res)
+  await handler(req, res, peer)
   return { status: captured.status, headers: captured.headers, json: JSON.parse(captured.text) as unknown }
 }

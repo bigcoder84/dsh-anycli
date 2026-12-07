@@ -11,7 +11,7 @@ import { LlmError } from '@deepseek-ai/dsh-llm'
 import { CLI_SWITCH_ROUTE } from './constants.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
 import { refuseUnadmitted } from './route-auth.ts'
-import type { RouteConnection } from './route-auth.ts'
+import type { RouteConnection, RouteHandler } from './route-auth.ts'
 
 /** One configured CLI as the settings page lists it. */
 interface CliSwitch {
@@ -36,11 +36,7 @@ export interface CliSwitchRoutes {
 
 /** The parts of the harness's `webServer` service this module uses. */
 interface SwitchWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+  register(route: { kind: 'prefix'; path: string; handler: RouteHandler }): () => void
 }
 /** A body is a switch and the switcher's order; anything larger is not a request this route takes. */
 const MAX_BODY_BYTES = 16 * 1024
@@ -92,9 +88,9 @@ export function cliSwitchHandler(
   routes: CliSwitchRoutes,
   connection: RouteConnection,
   warn: (message: string) => void,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    if (refuseUnadmitted(connection, req, res)) return
+): RouteHandler {
+  return async (req, res, peer) => {
+    if (refuseUnadmitted(connection, req, res, peer)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return

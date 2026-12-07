@@ -1,10 +1,12 @@
 /**
  * The quota rings' HTTP plumbing under `/dsh-anycli/usage/<operation>`: adapts the harness web
- * server's Node request to the handlers' request abstraction and writes their reply. The web
- * server leaves authentication to each route, so every request is first admitted by
- * `connection` (its Host/Origin fence and login-token check), and, like the standalone plugin's
- * exact Connection routes, only the owner Peer gets through: these spend a Codex reset and
- * change the egress guard.
+ * server's Node request to the handlers' request abstraction and writes their reply. Like the
+ * standalone plugin's exact Connection routes, only the owner Peer gets through: these spend a
+ * Codex reset and change the egress guard. DSH 0.2.3 admits the request in its web server and
+ * hands the route that Peer; its `connection.admit` cannot be called from a plugin, since it
+ * reads a service the plugin did not inject. DSH 0.2.2 hands the route no Peer and leaves
+ * authentication to it, so the route asks `connection.admit` (its Host/Origin fence and
+ * login-token check).
  * @module dsh-anycli/usage/usage-routes
  */
 
@@ -24,27 +26,37 @@ type UsageOperation = (typeof USAGE_OPERATIONS)[keyof typeof USAGE_OPERATIONS]
 /** One handler per operation. */
 export type UsageHandlers = Readonly<Record<UsageOperation, UsageHandler>>
 
-/** The parts of the harness's `webServer` service the route uses. */
-export interface UsageWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+/** A party the harness admitted. */
+interface UsagePeer {
+  readonly principal: { readonly kind: string }
 }
 
-/** The parts of the harness's `connection` service the route uses. */
+/** The route as the harness calls it; DSH 0.2.3 passes the Peer it admitted. */
+type UsageRouteHandler = (req: IncomingMessage, res: ServerResponse, peer?: UsagePeer) => Promise<void>
+
+/** The parts of the harness's `webServer` service the route uses. */
+export interface UsageWebServer {
+  register(route: { kind: 'prefix'; path: string; handler: UsageRouteHandler }): () => void
+}
+
+/** The part of DSH 0.2.2's `connection` service the route uses. */
 export interface UsageConnection {
   admit(request: {
     readonly headers: IncomingMessage['headers']
-  }): { readonly peer: { readonly principal: { readonly kind: string } } } | { readonly rejection: 401 | 403 | 503 }
+  }): { readonly peer: UsagePeer } | { readonly rejection: 401 | 403 | 503 }
 }
 
-/** The connection's verdict: undefined lets the request through. */
-function rejectionOf(connection: UsageConnection, req: IncomingMessage): 401 | 403 | 503 | undefined {
+const ownerOnly = (peer: UsagePeer): 403 | undefined => (peer.principal.kind === 'owner' ? undefined : 403)
+
+/** The verdict on a request: undefined lets it through. */
+function rejectionOf(
+  connection: UsageConnection,
+  req: IncomingMessage,
+  peer: UsagePeer | undefined,
+): 401 | 403 | 503 | undefined {
+  if (peer !== undefined) return ownerOnly(peer)
   const admission = connection.admit(req)
-  if ('rejection' in admission) return admission.rejection
-  return admission.peer.principal.kind === 'owner' ? undefined : 403
+  return 'rejection' in admission ? admission.rejection : ownerOnly(admission.peer)
 }
 
 /** Read the body up to the cap; undefined past it. */
@@ -87,7 +99,7 @@ function operationOf(req: IncomingMessage, handlers: UsageHandlers): UsageHandle
 /**
  * Build the handler for every quota ring route.
  * @param handlers - one handler per operation.
- * @param connection - the harness's trust check.
+ * @param connection - the harness's trust check, asked only when no Peer was handed over.
  * @param warn - logs failures that are not the caller's doing.
  * @returns the request handler.
  */
@@ -95,9 +107,9 @@ export function usageHandler(
   handlers: UsageHandlers,
   connection: UsageConnection,
   warn: (message: string) => void,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    const rejection = rejectionOf(connection, req)
+): UsageRouteHandler {
+  return async (req, res, peer) => {
+    const rejection = rejectionOf(connection, req, peer)
     if (rejection !== undefined) {
       send(res, { status: rejection, body: { ok: false, code: 'unauthorized' } })
       return

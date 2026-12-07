@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { backgroundHandler, registerBackgroundRoutes } from '../src/background-route.ts'
 import type { BackgroundRoutes, BackgroundSettingsAccess } from '../src/background-route.ts'
 import type { BackgroundTask } from '../src/session/background-tasks.ts'
-import { connectionFor } from './fixtures/route-connection.ts'
+import { connectionFor, connectionOn023, peerAs } from './fixtures/route-connection.ts'
 
 const TASK: BackgroundTask = {
   id: 'b1',
@@ -41,6 +41,8 @@ interface Call {
   readonly body?: unknown
   readonly method?: string
   readonly rejection?: 401
+  /** Set to call the route as DSH 0.2.3 does, with the Peer it admitted. */
+  readonly peer?: ReturnType<typeof peerAs>
   readonly using?: ReturnType<typeof routes>
   readonly settings?: ReturnType<typeof settingsStore>
 }
@@ -50,6 +52,7 @@ async function call({
   body = {},
   method = 'POST',
   rejection,
+  peer,
   using = routes(),
   settings = settingsStore(),
 }: Call) {
@@ -69,7 +72,8 @@ async function call({
     url: `/dsh-anycli/background/${path}`,
     headers: {},
   }) as unknown as IncomingMessage
-  await backgroundHandler(using, connectionFor(rejection), settings)(req, res)
+  const connection = peer === undefined ? connectionFor(rejection) : connectionOn023()
+  await backgroundHandler(using, connection, settings)(req, res, peer)
   return {
     status: captured.status,
     headers: captured.headers,
@@ -88,6 +92,11 @@ describe('background routes', () => {
       success: true,
       data: { tasks: [] },
     })
+  })
+
+  it('answers DSH 0.2.3 with the Peer it admitted', async () => {
+    const result = await call({ path: 'list', body: SESSION, peer: peerAs() })
+    expect(result.json).toEqual({ success: true, data: { tasks: [TASK] } })
   })
 
   it('stops a task and says whether the CLI did', async () => {

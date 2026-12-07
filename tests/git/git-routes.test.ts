@@ -10,22 +10,25 @@ import { gitHandler, registerGitRoutes } from '../../src/git/git-routes.ts'
 import type { RouteConnection } from '../../src/route-auth.ts'
 import { GIT_ROUTE_PREFIX } from '../../src/constants.ts'
 import { collectingSpawn } from '../fixtures/collecting-subprocess.ts'
-import { admissionFor } from '../fixtures/route-connection.ts'
+import { admissionFor, connectionOn023, peerAs } from '../fixtures/route-connection.ts'
 
 let server: Server
 let base = ''
 let repo = ''
 let rejection: 401 | 403 | undefined
+/** Set to serve the routes as DSH 0.2.3 does, with the Peer it admitted. */
+let peer: ReturnType<typeof peerAs> | undefined
 const warn = vi.fn<(message: string) => void>()
 const connection: RouteConnection = { admit: () => admissionFor(rejection) }
 
 beforeEach(async () => {
   rejection = undefined
+  peer = undefined
   warn.mockClear()
   repo = mkdtempSync(join(tmpdir(), 'anycli-routes-'))
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo })
   server = createServer((req, res) => {
-    void gitHandler(collectingSpawn, connection, warn)(req, res)
+    void gitHandler(collectingSpawn, peer === undefined ? connection : connectionOn023(), warn)(req, res, peer)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}${GIT_ROUTE_PREFIX}`
@@ -46,6 +49,13 @@ describe('git routes', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(await response.json()).toMatchObject({ success: true, data: { repo: true, branch: 'main', staged: [] } })
+  })
+
+  it('answers DSH 0.2.3 with the Peer it admitted', async () => {
+    peer = peerAs()
+    const response = await post('status', { cwd: repo })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ success: true, data: { repo: true } })
   })
 
   it('refuses a request the connection rejects before reading it', async () => {

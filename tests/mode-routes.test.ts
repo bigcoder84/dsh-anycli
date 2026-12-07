@@ -5,7 +5,7 @@ import { LlmError } from '@deepseek-ai/dsh-llm'
 import { modeHandler } from '../src/mode-routes.ts'
 import type { ModeRoutes } from '../src/mode-routes.ts'
 import type { CliModeList, CliSpeedList } from '../src/model-options.ts'
-import { connectionFor } from './fixtures/route-connection.ts'
+import { connectionFor, connectionOn023, peerAs } from './fixtures/route-connection.ts'
 
 const MODES: CliModeList = {
   configId: 'permission_mode',
@@ -54,6 +54,8 @@ function responseOf(): { res: ServerResponse; captured: Captured } {
 interface Options {
   routes?: Partial<ModeRoutes>
   rejection?: 401 | 403
+  /** Set to call the route as DSH 0.2.3 does, with the Peer it admitted. */
+  peer?: ReturnType<typeof peerAs>
   warn?: (message: string) => void
 }
 
@@ -64,10 +66,10 @@ async function post(body: unknown, options: Options = {}): Promise<Captured & { 
     switchSpeed: vi.fn(() => Promise.resolve(undefined)),
     ...options.routes,
   }
-  const connection = connectionFor(options.rejection)
+  const connection = options.peer === undefined ? connectionFor(options.rejection) : connectionOn023()
   const handler = modeHandler(routes, connection, options.warn ?? (() => undefined))
   const { res, captured } = responseOf()
-  await handler(requestOf(body), res)
+  await handler(requestOf(body), res, options.peer)
   return { ...captured, routes }
 }
 
@@ -79,6 +81,12 @@ describe('mode route', () => {
     expect(result.status).toBe(403)
     expect(json(result)).toEqual({ success: false, error: '未授权' })
     expect(result.routes.modeState).not.toHaveBeenCalled()
+  })
+
+  it('answers DSH 0.2.3 with the Peer it admitted', async () => {
+    const result = await post({ sessionId: 'dsh-1', provider: 'cli-x' }, { peer: peerAs() })
+    expect(result.status).toBe(200)
+    expect(result.routes.modeState).toHaveBeenCalled()
   })
 
   it('takes POST only', async () => {

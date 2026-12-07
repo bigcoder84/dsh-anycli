@@ -10,7 +10,7 @@ import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { commitMessageHandler, registerCommitMessageRoute } from '../../src/commit/commit-route.ts'
 import type { CommitRouteDeps } from '../../src/commit/commit-route.ts'
 import { CommitSuggestError } from '../../src/commit/commit-suggest.ts'
-import { connectionFor } from '../fixtures/route-connection.ts'
+import { connectionFor, connectionOn023, peerAs } from '../fixtures/route-connection.ts'
 import type { SuggestLlm } from '../../src/commit/commit-suggest.ts'
 import { COMMIT_MESSAGE_ROUTE } from '../../src/constants.ts'
 import { collectingSpawn } from '../fixtures/collecting-subprocess.ts'
@@ -75,6 +75,8 @@ const SERVICE: Service = {
 
 interface PostOptions {
   readonly rejection?: 401
+  /** Set to call the route as DSH 0.2.3 does, with the Peer it admitted. */
+  readonly peer?: ReturnType<typeof peerAs>
   readonly method?: string
   readonly url?: string
   readonly service?: Partial<Service>
@@ -99,7 +101,8 @@ async function post(body: unknown, options: PostOptions = {}) {
     url: options.url ?? COMMIT_MESSAGE_ROUTE,
     headers: {},
   }) as unknown as IncomingMessage
-  await commitMessageHandler(deps, connectionFor(options.rejection))(req, res as unknown as ServerResponse)
+  const connection = options.peer === undefined ? connectionFor(options.rejection) : connectionOn023()
+  await commitMessageHandler(deps, connection)(req, res as unknown as ServerResponse, options.peer)
   return { status: res.status, json: res.body === '' ? undefined : (JSON.parse(res.body) as unknown), warn }
 }
 
@@ -111,6 +114,12 @@ describe('commit message route', () => {
       success: true,
       data: { message: 'feat: add a', model: { provider: 'deepseek', model: 'chat' } },
     })
+  })
+
+  it('answers DSH 0.2.3 with the Peer it admitted', async () => {
+    const result = await post({ cwd: repo, paths: ['a.ts'] }, { peer: peerAs() })
+    expect(result.status).toBe(200)
+    expect(result.json).toMatchObject({ success: true, data: { message: 'feat: add a' } })
   })
 
   it('refuses a request the connection rejects, and anything but POST', async () => {

@@ -7,21 +7,16 @@
  * @module dsh-anycli/mode-routes
  */
 
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { MODE_ROUTE_PREFIX } from './constants.ts'
 import type { CliModeList, CliSpeedList } from './model-options.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
 import { refuseUnadmitted } from './route-auth.ts'
-import type { RouteConnection } from './route-auth.ts'
+import type { RouteConnection, RouteHandler } from './route-auth.ts'
 
 /** The parts of the harness's `webServer` service this module uses. */
 export interface ModeWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+  register(route: { kind: 'prefix'; path: string; handler: RouteHandler }): () => void
 }
 
 /** What is known for a session's route, and the picks the CLI has not confirmed. */
@@ -81,9 +76,9 @@ export function modeHandler(
   routes: ModeRoutes,
   connection: RouteConnection,
   warn: (message: string) => void,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    if (refuseUnadmitted(connection, req, res)) return
+): RouteHandler {
+  return async (req, res, peer) => {
+    if (refuseUnadmitted(connection, req, res, peer)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return

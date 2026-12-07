@@ -6,6 +6,7 @@ import { usageHandler } from '../../src/usage/usage-routes.ts'
 import type { UsageHandlers } from '../../src/usage/usage-routes.ts'
 import type { UsageHandler, UsageRequest } from '../../src/usage/usage-handlers.ts'
 import { parseUsageSettings, UsageSettings } from '../../src/usage/usage-settings.ts'
+import { connectionOn023, peerAs } from '../fixtures/route-connection.ts'
 import { callRoute } from './fixtures.ts'
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>
@@ -41,6 +42,28 @@ describe('usage route adapter', () => {
     const viewer = { admit: () => ({ peer: { principal: { kind: 'viewer' } } }) }
     const handler = usageHandler(handlers({ 'codex-reset': reset }), viewer, () => undefined)
     const reply = await callRoute(handler, { method: 'POST', path: '/dsh-anycli/usage/codex-reset' })
+    expect(reply).toMatchObject({ status: 403, json: { ok: false, code: 'unauthorized' } })
+    expect(reset).not.toHaveBeenCalled()
+  })
+
+  // DSH 0.2.3 admits the request before the route runs, and its `connection.admit` throws when
+  // a plugin calls it.
+  it('serves DSH 0.2.3 by the Peer it admitted, without asking the connection', async () => {
+    const snapshot = vi.fn(echo)
+    const handler = usageHandler(handlers({ snapshot }), connectionOn023(), () => undefined)
+    const reply = await callRoute(handler, { path: '/dsh-anycli/usage/snapshot', peer: peerAs() })
+    expect(reply.status).toBe(200)
+    expect(snapshot).toHaveBeenCalled()
+  })
+
+  it('refuses a Peer DSH 0.2.3 admitted that is not the owner', async () => {
+    const reset = vi.fn(echo)
+    const handler = usageHandler(handlers({ 'codex-reset': reset }), connectionOn023(), () => undefined)
+    const reply = await callRoute(handler, {
+      method: 'POST',
+      path: '/dsh-anycli/usage/codex-reset',
+      peer: peerAs('viewer'),
+    })
     expect(reply).toMatchObject({ status: 403, json: { ok: false, code: 'unauthorized' } })
     expect(reset).not.toHaveBeenCalled()
   })

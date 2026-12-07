@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { cliSwitchHandler } from '../src/cli-switch-routes.ts'
 import type { CliSwitchList, CliSwitchRoutes } from '../src/cli-switch-routes.ts'
-import { connectionFor } from './fixtures/route-connection.ts'
+import { connectionFor, connectionOn023, peerAs } from './fixtures/route-connection.ts'
 
 const LIST: CliSwitchList = {
   clis: [
@@ -26,7 +26,12 @@ function requestOf(body: unknown, method = 'POST'): IncomingMessage {
 
 async function post(
   body: unknown,
-  { routes = {}, rejection, method }: { routes?: Partial<CliSwitchRoutes>; rejection?: 401; method?: string } = {},
+  {
+    routes = {},
+    rejection,
+    method,
+    peer,
+  }: { routes?: Partial<CliSwitchRoutes>; rejection?: 401; method?: string; peer?: ReturnType<typeof peerAs> } = {},
 ) {
   const all: CliSwitchRoutes = {
     list: vi.fn(() => LIST),
@@ -44,7 +49,8 @@ async function post(
       captured.body = chunk ?? ''
     },
   } as unknown as ServerResponse
-  await cliSwitchHandler(all, connectionFor(rejection), warn)(requestOf(body, method), res)
+  const connection = peer === undefined ? connectionFor(rejection) : connectionOn023()
+  await cliSwitchHandler(all, connection, warn)(requestOf(body, method), res, peer)
   return { ...captured, json: JSON.parse(captured.body) as unknown, routes: all, warn }
 }
 
@@ -53,6 +59,12 @@ describe('CLI switch route', () => {
     const result = await post({}, { rejection: 401 })
     expect(result.status).toBe(401)
     expect(result.routes.list).not.toHaveBeenCalled()
+  })
+
+  it('answers DSH 0.2.3 with the Peer it admitted', async () => {
+    const result = await post({}, { peer: peerAs() })
+    expect(result.status).toBe(200)
+    expect(result.json).toEqual({ success: true, data: LIST })
   })
 
   it('takes POST only', async () => {

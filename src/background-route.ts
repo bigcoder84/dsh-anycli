@@ -12,7 +12,7 @@ import type { BackgroundSettings } from './background-settings.ts'
 import { BACKGROUND_OPERATIONS, BACKGROUND_ROUTE_PREFIX } from './constants.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
 import { refuseUnadmitted } from './route-auth.ts'
-import type { RouteConnection } from './route-auth.ts'
+import type { RouteConnection, RouteHandler } from './route-auth.ts'
 import type { BackgroundTask } from './session/background-tasks.ts'
 
 /** What the routes read from, and act through. */
@@ -39,11 +39,7 @@ const METHODS: Readonly<Record<string, 'GET' | 'POST'>> = {
 
 /** The parts of the harness's `webServer` service this module uses. */
 interface BackgroundWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+  register(route: { kind: 'prefix'; path: string; handler: RouteHandler }): () => void
 }
 /** A body is a few ids; anything larger is not a request these routes take. */
 const MAX_BODY_BYTES = 4 * 1024
@@ -125,9 +121,9 @@ export function backgroundHandler(
   routes: BackgroundRoutes,
   connection: RouteConnection,
   settings: BackgroundSettingsAccess,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    if (refuseUnadmitted(connection, req, res)) return
+): RouteHandler {
+  return async (req, res, peer) => {
+    if (refuseUnadmitted(connection, req, res, peer)) return
     const operation = operationOf(req)
     const method = METHODS[operation]
     if (method === undefined) {

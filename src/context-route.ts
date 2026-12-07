@@ -6,11 +6,11 @@
  * @module dsh-anycli/context-route
  */
 
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { CONTEXT_ROUTE } from './constants.ts'
 import { BodyTooLarge, isObject, isText, readJson, sendJson } from './route-json.ts'
 import { refuseUnadmitted } from './route-auth.ts'
-import type { RouteConnection } from './route-auth.ts'
+import type { RouteConnection, RouteHandler } from './route-auth.ts'
 import type { ContextUsage } from './session/context-usage.ts'
 import type { TokenUsage } from './session/token-usage.ts'
 
@@ -22,11 +22,7 @@ export interface ContextRoutes {
 
 /** The parts of the harness's `webServer` service this module uses. */
 interface ContextWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+  register(route: { kind: 'prefix'; path: string; handler: RouteHandler }): () => void
 }
 /** A body is two ids; anything larger is not a request this route takes. */
 const MAX_BODY_BYTES = 4 * 1024
@@ -44,12 +40,9 @@ async function fieldsOf(req: IncomingMessage): Promise<{ sessionId: string; prov
  * @param connection - the harness's trust check.
  * @returns the request handler.
  */
-export function contextHandler(
-  routes: ContextRoutes,
-  connection: RouteConnection,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    if (refuseUnadmitted(connection, req, res)) return
+export function contextHandler(routes: ContextRoutes, connection: RouteConnection): RouteHandler {
+  return async (req, res, peer) => {
+    if (refuseUnadmitted(connection, req, res, peer)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return

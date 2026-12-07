@@ -11,15 +11,11 @@ import { GIT_ROUTE_PREFIX } from '../constants.ts'
 import { asBody, operationOf, runOperation, statusFor } from './git-requests.ts'
 import type { Spawn } from './git-run.ts'
 import { refuseUnadmitted } from '../route-auth.ts'
-import type { RouteConnection } from '../route-auth.ts'
+import type { RouteConnection, RouteHandler } from '../route-auth.ts'
 
 /** The parts of the harness's `webServer` service this module uses. */
 export interface GitWebServer {
-  register(route: {
-    kind: 'prefix'
-    path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  }): () => void
+  register(route: { kind: 'prefix'; path: string; handler: RouteHandler }): () => void
 }
 
 /** Request bodies are a directory and a list of paths; anything larger is refused. */
@@ -57,13 +53,9 @@ function messageOf(error: unknown): string {
  * @param warn - logs failures that are not the user's doing.
  * @returns the request handler.
  */
-export function gitHandler(
-  spawn: Spawn,
-  connection: RouteConnection,
-  warn: (message: string) => void,
-): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  return async (req, res) => {
-    if (refuseUnadmitted(connection, req, res)) return
+export function gitHandler(spawn: Spawn, connection: RouteConnection, warn: (message: string) => void): RouteHandler {
+  return async (req, res, peer) => {
+    if (refuseUnadmitted(connection, req, res, peer)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return
@@ -91,9 +83,6 @@ export function gitHandler(
  * @param handler - the handler from {@link gitHandler}.
  * @returns the unregister function.
  */
-export function registerGitRoutes(
-  webServer: GitWebServer,
-  handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
-): () => void {
+export function registerGitRoutes(webServer: GitWebServer, handler: RouteHandler): () => void {
   return webServer.register({ kind: 'prefix', path: GIT_ROUTE_PREFIX, handler })
 }

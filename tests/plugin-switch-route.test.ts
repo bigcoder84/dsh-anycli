@@ -5,17 +5,17 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FAKE, SILENT, harness, load, stopStarted } from './fixtures/plugin-harness.ts'
 import type { Harness } from './fixtures/plugin-harness.ts'
-import { connectionFor } from './fixtures/route-connection.ts'
+import { connectionFor, connectionOn023, peerAs } from './fixtures/route-connection.ts'
 
 afterEach(stopStarted)
 
 interface Route {
   readonly path: string
-  handler(req: IncomingMessage, res: ServerResponse): Promise<void>
+  handler(req: IncomingMessage, res: ServerResponse, peer?: ReturnType<typeof peerAs>): Promise<void>
 }
 
 /** Capture the routes the plugin serves once its web dependencies are there. */
-async function switchRoute(h: Harness): Promise<Route> {
+async function switchRoute(h: Harness, connection: object = connectionFor()): Promise<Route> {
   const routes: Route[] = []
   h.root.provide('webServer', {
     register: (route: Route) => {
@@ -23,7 +23,7 @@ async function switchRoute(h: Harness): Promise<Route> {
       return () => undefined
     },
   })
-  h.root.provide('connection', connectionFor())
+  h.root.provide('connection', connection)
   await vi.waitFor(() => {
     expect(routes.some((route) => route.path === '/dsh-anycli/clis')).toBe(true)
   })
@@ -32,7 +32,8 @@ async function switchRoute(h: Harness): Promise<Route> {
   return route
 }
 
-async function post(route: Route, body: unknown): Promise<Record<string, unknown>> {
+/** Post as the browser would; `peer` is what DSH 0.2.3's web server admitted, 0.2.2 passes none. */
+async function post(route: Route, body: unknown, peer?: ReturnType<typeof peerAs>): Promise<Record<string, unknown>> {
   let text = ''
   const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', headers: {} })
   const res = {
@@ -41,7 +42,7 @@ async function post(route: Route, body: unknown): Promise<Record<string, unknown
       text = chunk ?? ''
     },
   } as unknown as ServerResponse
-  await route.handler(req as unknown as IncomingMessage, res)
+  await route.handler(req as unknown as IncomingMessage, res, peer)
   return JSON.parse(text) as Record<string, unknown>
 }
 
@@ -49,13 +50,14 @@ const registered = (h: Harness): readonly string[] => h.adapters.flatMap((entry)
 const switchesFile = (h: Harness): string => join(h.dshHome, 'anycli', 'cli-switches.json')
 
 describe('CliBridge CLI switches', () => {
-  // DSH 0.2.3 dropped `connection.requestRejection`. The route threw on it, and the harness
-  // answered the settings page with an empty 400 instead of the list.
-  it('lists the CLIs on a harness whose connection only admits', async () => {
+  // DSH 0.2.3 admits the request before the route runs and passes the Peer along. Its
+  // `connection` has no `requestRejection`, and its `admit` throws when a plugin calls it: either
+  // way the route threw, and the harness answered the settings page with an empty 400.
+  it('lists the CLIs on DSH 0.2.3 by the Peer it admitted', async () => {
     const h = harness()
     await load(h, { agents: [FAKE, SILENT] })
-    const route = await switchRoute(h)
-    await expect(post(route, {})).resolves.toEqual({
+    const route = await switchRoute(h, connectionOn023())
+    await expect(post(route, {}, peerAs())).resolves.toEqual({
       success: true,
       data: {
         clis: [
