@@ -37,11 +37,11 @@ export interface UsageWebServer {
 export interface UsageConnection {
   admit(request: {
     readonly headers: IncomingMessage['headers']
-  }): { readonly peer: { readonly principal: { readonly kind: string } } } | { readonly rejection: 401 | 403 }
+  }): { readonly peer: { readonly principal: { readonly kind: string } } } | { readonly rejection: 401 | 403 | 503 }
 }
 
 /** The connection's verdict: undefined lets the request through. */
-function rejectionOf(connection: UsageConnection, req: IncomingMessage): 401 | 403 | undefined {
+function rejectionOf(connection: UsageConnection, req: IncomingMessage): 401 | 403 | 503 | undefined {
   const admission = connection.admit(req)
   if ('rejection' in admission) return admission.rejection
   return admission.peer.principal.kind === 'owner' ? undefined : 403

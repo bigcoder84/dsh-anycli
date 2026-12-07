@@ -5,6 +5,7 @@ import { LlmError } from '@deepseek-ai/dsh-llm'
 import { modeHandler } from '../src/mode-routes.ts'
 import type { ModeRoutes } from '../src/mode-routes.ts'
 import type { CliModeList, CliSpeedList } from '../src/model-options.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 
 const MODES: CliModeList = {
   configId: 'permission_mode',
@@ -63,7 +64,7 @@ async function post(body: unknown, options: Options = {}): Promise<Captured & { 
     switchSpeed: vi.fn(() => Promise.resolve(undefined)),
     ...options.routes,
   }
-  const connection = { requestRejection: () => options.rejection }
+  const connection = connectionFor(options.rejection)
   const handler = modeHandler(routes, connection, options.warn ?? (() => undefined))
   const { res, captured } = responseOf()
   await handler(requestOf(body), res)
@@ -82,7 +83,7 @@ describe('mode route', () => {
 
   it('takes POST only', async () => {
     const routes: ModeRoutes = { modeState: vi.fn(), switchMode: vi.fn(), switchSpeed: vi.fn() }
-    const handler = modeHandler(routes, { requestRejection: () => undefined }, () => undefined)
+    const handler = modeHandler(routes, connectionFor(), () => undefined)
     const { res, captured } = responseOf()
     await handler(requestOf('{}', { method: 'GET' }), res)
     expect(captured.status).toBe(405)

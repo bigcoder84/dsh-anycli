@@ -2,6 +2,7 @@ import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import { contextHandler } from '../src/context-route.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 
 async function post(body: unknown, { rejection, method = 'POST' }: { rejection?: 401; method?: string } = {}) {
   const known = (sessionId: string, provider: string): boolean => sessionId === 'dsh-1' && provider === 'cli-codex'
@@ -21,10 +22,7 @@ async function post(body: unknown, { rejection, method = 'POST' }: { rejection?:
   } as unknown as ServerResponse
   const text = typeof body === 'string' ? body : JSON.stringify(body)
   const req = Object.assign(Readable.from([Buffer.from(text)]), { method, headers: {} }) as unknown as IncomingMessage
-  await contextHandler({ contextUsageFor: usageFor, tokenUsageFor: tokensFor }, { requestRejection: () => rejection })(
-    req,
-    res,
-  )
+  await contextHandler({ contextUsageFor: usageFor, tokenUsageFor: tokensFor }, connectionFor(rejection))(req, res)
   return { status: captured.status, json: JSON.parse(captured.body) as unknown, usageFor }
 }
 

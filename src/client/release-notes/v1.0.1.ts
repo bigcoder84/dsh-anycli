@@ -10,6 +10,15 @@ export const V1_0_1: ReleaseNote = {
   date: '2026-12-06',
   sections: [
     {
+      heading: '🐛 修复',
+      items: [
+        {
+          title: '新版 DSH 里设置页报「请求失败（400）」',
+          text: '在 DSH 0.2.3 及以上版本（例如用 `dsh web` 打开的网页端）里，AnyCLI 设置页的「CLI 列表」「提交信息」等页签能正常加载了；变更面板、模式切换、上下文圆环和后台任务也同样恢复。旧版 DSH 不受影响。',
+        },
+      ],
+    },
+    {
       heading: '🔧 维护',
       items: [
         {

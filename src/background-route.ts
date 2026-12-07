@@ -2,8 +2,7 @@
  * The background task routes, under `/dsh-anycli/background`: the composer's task bar lists
  * a session's CLI tasks and stops one, the session list asks which sessions have work
  * running, and the settings page reads and saves the background settings. Like the other
- * routes, the harness's web server leaves authentication to each route, so every request
- * first asks `connection` for a rejection.
+ * routes, it serves only requests the harness's `connection` admits for the owner.
  * @module dsh-anycli/background-route
  */
 
@@ -12,6 +11,8 @@ import { asBackgroundSettings } from './background-settings.ts'
 import type { BackgroundSettings } from './background-settings.ts'
 import { BACKGROUND_OPERATIONS, BACKGROUND_ROUTE_PREFIX } from './constants.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
+import { refuseUnadmitted } from './route-auth.ts'
+import type { RouteConnection } from './route-auth.ts'
 import type { BackgroundTask } from './session/background-tasks.ts'
 
 /** What the routes read from, and act through. */
@@ -36,7 +37,7 @@ const METHODS: Readonly<Record<string, 'GET' | 'POST'>> = {
   [BACKGROUND_OPERATIONS.save]: 'POST',
 }
 
-/** The parts of the harness's `webServer` and `connection` services this module uses. */
+/** The parts of the harness's `webServer` service this module uses. */
 interface BackgroundWebServer {
   register(route: {
     kind: 'prefix'
@@ -44,10 +45,6 @@ interface BackgroundWebServer {
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   }): () => void
 }
-interface BackgroundConnection {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
-}
-
 /** A body is a few ids; anything larger is not a request these routes take. */
 const MAX_BODY_BYTES = 4 * 1024
 
@@ -126,15 +123,11 @@ function readAnswer(routes: BackgroundRoutes, operation: string, settings: Backg
  */
 export function backgroundHandler(
   routes: BackgroundRoutes,
-  connection: BackgroundConnection,
+  connection: RouteConnection,
   settings: BackgroundSettingsAccess,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const rejection = connection.requestRejection(req)
-    if (rejection !== undefined) {
-      sendJson(res, rejection, { success: false, error: '未授权' })
-      return
-    }
+    if (refuseUnadmitted(connection, req, res)) return
     const operation = operationOf(req)
     const method = METHODS[operation]
     if (method === undefined) {
@@ -170,7 +163,7 @@ export function backgroundHandler(
 export function registerBackgroundRoutes(
   server: BackgroundWebServer,
   routes: BackgroundRoutes,
-  connection: BackgroundConnection,
+  connection: RouteConnection,
   settings: BackgroundSettingsAccess,
 ): () => void {
   return server.register({

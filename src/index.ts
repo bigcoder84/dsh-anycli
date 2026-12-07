@@ -50,7 +50,8 @@ import { chooseRoute } from './commit/commit-suggest.ts'
 import { createCommitService } from './commit/commit-service.ts'
 import { CommitSettingsStore, parseCommitSettings } from './commit/commit-settings.ts'
 import { gitHandler, registerGitRoutes } from './git/git-routes.ts'
-import type { GitConnection, GitWebServer } from './git/git-routes.ts'
+import type { GitWebServer } from './git/git-routes.ts'
+import type { RouteConnection } from './route-auth.ts'
 import { readPtcWrap } from './session/ptc-call.ts'
 import { CliSessionRegistry } from './session-registry.ts'
 import type { CliAgentConfig, SessionStart } from './session-registry.ts'
@@ -77,7 +78,7 @@ declare module '@deepseek-ai/cordis' {
     attachments?: { readImage(ref: ImageRef, signal?: AbortSignal): Promise<{ data: Uint8Array }> }
     /** The harness's web server and its trust checks, narrowed to what the routes use. */
     webServer: GitWebServer
-    connection: GitConnection & UsageConnection
+    connection: RouteConnection & UsageConnection
   }
 }
 

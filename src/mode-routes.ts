@@ -2,9 +2,8 @@
  * The composer's mode route, under `/dsh-anycli/modes`. A CLI's modes belong to the CLI:
  * the route only lists what that CLI reported and sends the chosen id back unchanged, so
  * no CLI mode is ever turned into a harness preset. The CLI's fast mode travels the same
- * way, beside the modes, since the composer shows both from one answer. Like the git routes, the harness's web
- * server leaves authentication to each route, so every request first asks `connection` for
- * a rejection.
+ * way, beside the modes, since the composer shows both from one answer. Like the git routes,
+ * it serves only requests the harness's `connection` admits for the owner.
  * @module dsh-anycli/mode-routes
  */
 
@@ -13,6 +12,8 @@ import { LlmError } from '@deepseek-ai/dsh-llm'
 import { MODE_ROUTE_PREFIX } from './constants.ts'
 import type { CliModeList, CliSpeedList } from './model-options.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
+import { refuseUnadmitted } from './route-auth.ts'
+import type { RouteConnection } from './route-auth.ts'
 
 /** The parts of the harness's `webServer` service this module uses. */
 export interface ModeWebServer {
@@ -21,11 +22,6 @@ export interface ModeWebServer {
     path: string
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   }): () => void
-}
-
-/** The parts of the harness's `connection` service this module uses. */
-export interface ModeConnection {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
 }
 
 /** What is known for a session's route, and the picks the CLI has not confirmed. */
@@ -83,15 +79,11 @@ async function sendPicks(routes: ModeRoutes, { sessionId, provider, mode, speed 
  */
 export function modeHandler(
   routes: ModeRoutes,
-  connection: ModeConnection,
+  connection: RouteConnection,
   warn: (message: string) => void,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const rejection = connection.requestRejection(req)
-    if (rejection !== undefined) {
-      sendJson(res, rejection, { success: false, error: '未授权' })
-      return
-    }
+    if (refuseUnadmitted(connection, req, res)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return
@@ -140,7 +132,7 @@ export function modeHandler(
 export function registerModeRoute(
   server: ModeWebServer,
   routes: ModeRoutes,
-  connection: ModeConnection,
+  connection: RouteConnection,
   warn: (message: string) => void,
 ): () => void {
   return server.register({ kind: 'prefix', path: MODE_ROUTE_PREFIX, handler: modeHandler(routes, connection, warn) })

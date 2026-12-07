@@ -2,8 +2,8 @@
  * The AI commit message routes, under `/dsh-anycli/commit-message`: the 变更 panel posts its
  * working directory and selected files and gets a message written by a harness model; the
  * settings page reads (`/settings`) and saves (`/save`) the model and prompt. Like the other
- * routes, authentication is left to each route, so every request first asks `connection` for
- * a rejection. Closing a generate request (the panel's 停止) stops the model call.
+ * routes, it serves only requests the harness's `connection` admits for the owner. Closing a
+ * generate request (the panel's 停止) stops the model call.
  * @module dsh-anycli/commit/commit-route
  */
 
@@ -14,6 +14,8 @@ import { repoRoot } from '../git/git-read.ts'
 import { GitError } from '../git/git-run.ts'
 import type { Spawn } from '../git/git-run.ts'
 import { BodyTooLarge, messageOf, readJson, sendJson } from '../route-json.ts'
+import { refuseUnadmitted } from '../route-auth.ts'
+import type { RouteConnection } from '../route-auth.ts'
 import { collectChanges } from './commit-changes.ts'
 import { CommitSuggestError, suggestCommitMessage } from './commit-suggest.ts'
 import type { SuggestLlm, Suggestion } from './commit-suggest.ts'
@@ -42,10 +44,6 @@ interface CommitWebServer {
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   }): () => void
 }
-interface CommitConnection {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
-}
-
 /** Relative, without `..`; the status check later keeps only files git reports anyway. */
 function pathsOf(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_PATHS) {
@@ -111,14 +109,10 @@ async function answer(deps: CommitRouteDeps, req: IncomingMessage, signal: Abort
  */
 export function commitMessageHandler(
   deps: CommitRouteDeps,
-  connection: CommitConnection,
+  connection: RouteConnection,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const rejection = connection.requestRejection(req)
-    if (rejection !== undefined) {
-      sendJson(res, rejection, { success: false, error: '未授权' })
-      return
-    }
+    if (refuseUnadmitted(connection, req, res)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return
@@ -153,7 +147,7 @@ export function commitMessageHandler(
 export function registerCommitMessageRoute(
   server: CommitWebServer,
   deps: CommitRouteDeps,
-  connection: CommitConnection,
+  connection: RouteConnection,
 ): () => void {
   return server.register({
     kind: 'prefix',

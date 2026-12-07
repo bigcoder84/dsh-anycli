@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { collect, textOf, user } from './fixtures/cli-session-helpers.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 import {
   WAIT,
   addAgent,
@@ -67,7 +68,7 @@ describe('CliBridge mode route', () => {
         return dispose
       },
     })
-    h.root.provide('connection', { requestRejection: () => undefined })
+    h.root.provide('connection', connectionFor())
     await vi.waitFor(() => {
       expect(routes.map((route) => route.path)).toEqual([
         '/dsh-anycli/git',

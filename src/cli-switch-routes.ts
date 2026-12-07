@@ -1,8 +1,8 @@
 /**
  * The settings page's CLI switch route, under `/dsh-anycli/clis`. It lists every configured CLI
  * with its switch, switches one, and takes over the list a browser kept before the switches
- * moved to the plugin. Like the other routes, the harness's web server leaves authentication to
- * each route, so every request first asks `connection` for a rejection.
+ * moved to the plugin. Like the other routes, it serves only requests the harness's `connection`
+ * admits for the owner.
  * @module dsh-anycli/cli-switch-routes
  */
 
@@ -10,6 +10,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { CLI_SWITCH_ROUTE } from './constants.ts'
 import { BodyTooLarge, isObject, isText, messageOf, readJson, sendJson } from './route-json.ts'
+import { refuseUnadmitted } from './route-auth.ts'
+import type { RouteConnection } from './route-auth.ts'
 
 /** One configured CLI as the settings page lists it. */
 interface CliSwitch {
@@ -32,7 +34,7 @@ export interface CliSwitchRoutes {
   adopt(disabled: readonly string[]): Promise<void>
 }
 
-/** The parts of the harness's `webServer` and `connection` services this module uses. */
+/** The parts of the harness's `webServer` service this module uses. */
 interface SwitchWebServer {
   register(route: {
     kind: 'prefix'
@@ -40,10 +42,6 @@ interface SwitchWebServer {
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   }): () => void
 }
-interface SwitchConnection {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
-}
-
 /** A body is a switch and the switcher's order; anything larger is not a request this route takes. */
 const MAX_BODY_BYTES = 16 * 1024
 const UNEXPECTED = '切换 CLI 失败，请查看日志'
@@ -92,15 +90,11 @@ async function readRequest(req: IncomingMessage, res: ServerResponse): Promise<R
  */
 export function cliSwitchHandler(
   routes: CliSwitchRoutes,
-  connection: SwitchConnection,
+  connection: RouteConnection,
   warn: (message: string) => void,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const rejection = connection.requestRejection(req)
-    if (rejection !== undefined) {
-      sendJson(res, rejection, { success: false, error: '未授权' })
-      return
-    }
+    if (refuseUnadmitted(connection, req, res)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return
@@ -130,7 +124,7 @@ export function cliSwitchHandler(
 export function registerCliSwitchRoute(
   server: SwitchWebServer,
   routes: CliSwitchRoutes,
-  connection: SwitchConnection,
+  connection: RouteConnection,
   warn: (message: string) => void,
 ): () => void {
   return server.register({

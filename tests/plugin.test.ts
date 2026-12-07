@@ -12,6 +12,7 @@ import type { CliAgentConfig, Config } from '../src/index.ts'
 import { CLI_TOOL_NAME, DEFAULT_MODEL_ID } from '../src/constants.ts'
 import { collect, textOf, toolCallOf, user } from './fixtures/cli-session-helpers.ts'
 import { fakeCommands } from './fixtures/fake-commands.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 import type { FakeRegistry } from './fixtures/fake-commands.ts'
 import {
   BASE,
@@ -624,7 +625,7 @@ describe('CliBridge git routes', () => {
     const fiber = await load(h)
     expect(register).not.toHaveBeenCalled()
     h.root.provide('webServer', { register })
-    h.root.provide('connection', { requestRejection: () => undefined })
+    h.root.provide('connection', connectionFor())
     await vi.waitFor(() => {
       expect(register).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prefix', path: '/dsh-anycli/git' }))
     })

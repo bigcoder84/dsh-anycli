@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { cliSwitchHandler } from '../src/cli-switch-routes.ts'
 import type { CliSwitchList, CliSwitchRoutes } from '../src/cli-switch-routes.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 
 const LIST: CliSwitchList = {
   clis: [
@@ -43,7 +44,7 @@ async function post(
       captured.body = chunk ?? ''
     },
   } as unknown as ServerResponse
-  await cliSwitchHandler(all, { requestRejection: () => rejection }, warn)(requestOf(body, method), res)
+  await cliSwitchHandler(all, connectionFor(rejection), warn)(requestOf(body, method), res)
   return { ...captured, json: JSON.parse(captured.body) as unknown, routes: all, warn }
 }
 

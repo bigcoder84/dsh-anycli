@@ -7,16 +7,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitHandler, registerGitRoutes } from '../../src/git/git-routes.ts'
-import type { GitConnection } from '../../src/git/git-routes.ts'
+import type { RouteConnection } from '../../src/route-auth.ts'
 import { GIT_ROUTE_PREFIX } from '../../src/constants.ts'
 import { collectingSpawn } from '../fixtures/collecting-subprocess.ts'
+import { admissionFor } from '../fixtures/route-connection.ts'
 
 let server: Server
 let base = ''
 let repo = ''
 let rejection: 401 | 403 | undefined
 const warn = vi.fn<(message: string) => void>()
-const connection: GitConnection = { requestRejection: () => rejection }
+const connection: RouteConnection = { admit: () => admissionFor(rejection) }
 
 beforeEach(async () => {
   rejection = undefined

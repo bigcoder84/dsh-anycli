@@ -10,6 +10,7 @@ import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { commitMessageHandler, registerCommitMessageRoute } from '../../src/commit/commit-route.ts'
 import type { CommitRouteDeps } from '../../src/commit/commit-route.ts'
 import { CommitSuggestError } from '../../src/commit/commit-suggest.ts'
+import { connectionFor } from '../fixtures/route-connection.ts'
 import type { SuggestLlm } from '../../src/commit/commit-suggest.ts'
 import { COMMIT_MESSAGE_ROUTE } from '../../src/constants.ts'
 import { collectingSpawn } from '../fixtures/collecting-subprocess.ts'
@@ -98,7 +99,7 @@ async function post(body: unknown, options: PostOptions = {}) {
     url: options.url ?? COMMIT_MESSAGE_ROUTE,
     headers: {},
   }) as unknown as IncomingMessage
-  await commitMessageHandler(deps, { requestRejection: () => options.rejection })(req, res as unknown as ServerResponse)
+  await commitMessageHandler(deps, connectionFor(options.rejection))(req, res as unknown as ServerResponse)
   return { status: res.status, json: res.body === '' ? undefined : (JSON.parse(res.body) as unknown), warn }
 }
 
@@ -195,7 +196,7 @@ describe('commit message route', () => {
 
   it('registers under its path', () => {
     const register = vi.fn(() => () => {})
-    registerCommitMessageRoute({ register }, {} as CommitRouteDeps, { requestRejection: () => undefined })
+    registerCommitMessageRoute({ register }, {} as CommitRouteDeps, connectionFor())
     expect(register).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prefix', path: COMMIT_MESSAGE_ROUTE }))
   })
 })

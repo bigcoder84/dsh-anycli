@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { backgroundHandler, registerBackgroundRoutes } from '../src/background-route.ts'
 import type { BackgroundRoutes, BackgroundSettingsAccess } from '../src/background-route.ts'
 import type { BackgroundTask } from '../src/session/background-tasks.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 
 const TASK: BackgroundTask = {
   id: 'b1',
@@ -68,7 +69,7 @@ async function call({
     url: `/dsh-anycli/background/${path}`,
     headers: {},
   }) as unknown as IncomingMessage
-  await backgroundHandler(using, { requestRejection: () => rejection }, settings)(req, res)
+  await backgroundHandler(using, connectionFor(rejection), settings)(req, res)
   return {
     status: captured.status,
     headers: captured.headers,
@@ -152,7 +153,7 @@ describe('background routes', () => {
 
   it('registers under its prefix', () => {
     const register = vi.fn(() => () => undefined)
-    registerBackgroundRoutes({ register }, routes(), { requestRejection: () => undefined }, settingsStore())
+    registerBackgroundRoutes({ register }, routes(), connectionFor(), settingsStore())
     expect(register).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prefix', path: '/dsh-anycli/background' }))
   })
 })

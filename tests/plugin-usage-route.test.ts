@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { harness, load, stopStarted } from './fixtures/plugin-harness.ts'
 import type { Harness } from './fixtures/plugin-harness.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 import { callRoute } from './usage/fixtures.ts'
 
 afterEach(stopStarted)
@@ -25,10 +26,7 @@ async function usageRoute(h: Harness): Promise<Route> {
       return () => undefined
     },
   })
-  h.root.provide('connection', {
-    requestRejection: () => undefined,
-    admit: () => ({ peer: { principal: { kind: 'owner' } } }),
-  })
+  h.root.provide('connection', connectionFor())
   await vi.waitFor(() => {
     expect(routes.some((route) => route.path === '/dsh-anycli/usage')).toBe(true)
   })

@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FAKE, SILENT, harness, load, stopStarted } from './fixtures/plugin-harness.ts'
 import type { Harness } from './fixtures/plugin-harness.ts'
+import { connectionFor } from './fixtures/route-connection.ts'
 
 afterEach(stopStarted)
 
@@ -22,7 +23,7 @@ async function switchRoute(h: Harness): Promise<Route> {
       return () => undefined
     },
   })
-  h.root.provide('connection', { requestRejection: () => undefined })
+  h.root.provide('connection', connectionFor())
   await vi.waitFor(() => {
     expect(routes.some((route) => route.path === '/dsh-anycli/clis')).toBe(true)
   })
@@ -48,6 +49,24 @@ const registered = (h: Harness): readonly string[] => h.adapters.flatMap((entry)
 const switchesFile = (h: Harness): string => join(h.dshHome, 'anycli', 'cli-switches.json')
 
 describe('CliBridge CLI switches', () => {
+  // DSH 0.2.3 dropped `connection.requestRejection`. The route threw on it, and the harness
+  // answered the settings page with an empty 400 instead of the list.
+  it('lists the CLIs on a harness whose connection only admits', async () => {
+    const h = harness()
+    await load(h, { agents: [FAKE, SILENT] })
+    const route = await switchRoute(h)
+    await expect(post(route, {})).resolves.toEqual({
+      success: true,
+      data: {
+        clis: [
+          { id: 'cli-fake', label: 'Fake CLI', enabled: true },
+          { id: 'cli-silent', label: 'Silent CLI', enabled: true },
+        ],
+        saved: false,
+      },
+    })
+  })
+
   it('registers only the CLIs switched on, as saved by an earlier run', async () => {
     const h = harness()
     mkdirSync(join(h.dshHome, 'anycli'), { recursive: true })

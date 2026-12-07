@@ -1,15 +1,16 @@
 /**
  * The composer's context meter route, under `/dsh-anycli/context`: how full a session's CLI
  * says its context is, from ACP's `usage_update`, and the tokens its turns have spent, from
- * the `usage` of each prompt response. Read-only. Like the other routes, the
- * harness's web server leaves authentication to each route, so every request first asks
- * `connection` for a rejection.
+ * the `usage` of each prompt response. Read-only. Like the other routes, it serves only
+ * requests the harness's `connection` admits for the owner.
  * @module dsh-anycli/context-route
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { CONTEXT_ROUTE } from './constants.ts'
 import { BodyTooLarge, isObject, isText, readJson, sendJson } from './route-json.ts'
+import { refuseUnadmitted } from './route-auth.ts'
+import type { RouteConnection } from './route-auth.ts'
 import type { ContextUsage } from './session/context-usage.ts'
 import type { TokenUsage } from './session/token-usage.ts'
 
@@ -19,7 +20,7 @@ export interface ContextRoutes {
   tokenUsageFor(sessionId: string, provider: string): TokenUsage | undefined
 }
 
-/** The parts of the harness's `webServer` and `connection` services this module uses. */
+/** The parts of the harness's `webServer` service this module uses. */
 interface ContextWebServer {
   register(route: {
     kind: 'prefix'
@@ -27,10 +28,6 @@ interface ContextWebServer {
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   }): () => void
 }
-interface ContextConnection {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
-}
-
 /** A body is two ids; anything larger is not a request this route takes. */
 const MAX_BODY_BYTES = 4 * 1024
 
@@ -49,14 +46,10 @@ async function fieldsOf(req: IncomingMessage): Promise<{ sessionId: string; prov
  */
 export function contextHandler(
   routes: ContextRoutes,
-  connection: ContextConnection,
+  connection: RouteConnection,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const rejection = connection.requestRejection(req)
-    if (rejection !== undefined) {
-      sendJson(res, rejection, { success: false, error: '未授权' })
-      return
-    }
+    if (refuseUnadmitted(connection, req, res)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return
@@ -88,7 +81,7 @@ export function contextHandler(
 export function registerContextRoute(
   server: ContextWebServer,
   routes: ContextRoutes,
-  connection: ContextConnection,
+  connection: RouteConnection,
 ): () => void {
   return server.register({ kind: 'prefix', path: CONTEXT_ROUTE, handler: contextHandler(routes, connection) })
 }

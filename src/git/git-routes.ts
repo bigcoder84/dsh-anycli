@@ -1,8 +1,8 @@
 /**
- * HTTP routes the 变更 panel posts to, under `/dsh-anycli/git/<operation>`. The harness's
- * web server leaves authentication to each route, so every request first asks the
- * `connection` service for a rejection: its Host/Origin fence stops cross-site and DNS-
- * rebinding callers, and its login-token check stops anyone who is not the signed-in browser.
+ * HTTP routes the 变更 panel posts to, under `/dsh-anycli/git/<operation>`. They serve only
+ * requests the harness's `connection` admits for the owner (see route-auth.ts): its Host/Origin
+ * fence stops cross-site and DNS-rebinding callers, and its credential check stops anyone who
+ * is not the signed-in browser.
  * @module dsh-anycli/git/git-routes
  */
 
@@ -10,6 +10,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { GIT_ROUTE_PREFIX } from '../constants.ts'
 import { asBody, operationOf, runOperation, statusFor } from './git-requests.ts'
 import type { Spawn } from './git-run.ts'
+import { refuseUnadmitted } from '../route-auth.ts'
+import type { RouteConnection } from '../route-auth.ts'
 
 /** The parts of the harness's `webServer` service this module uses. */
 export interface GitWebServer {
@@ -18,11 +20,6 @@ export interface GitWebServer {
     path: string
     handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   }): () => void
-}
-
-/** The parts of the harness's `connection` service this module uses. */
-export interface GitConnection {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
 }
 
 /** Request bodies are a directory and a list of paths; anything larger is refused. */
@@ -62,15 +59,11 @@ function messageOf(error: unknown): string {
  */
 export function gitHandler(
   spawn: Spawn,
-  connection: GitConnection,
+  connection: RouteConnection,
   warn: (message: string) => void,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
-    const rejection = connection.requestRejection(req)
-    if (rejection !== undefined) {
-      sendJson(res, rejection, { success: false, error: '未授权' })
-      return
-    }
+    if (refuseUnadmitted(connection, req, res)) return
     if (req.method !== 'POST') {
       sendJson(res, 405, { success: false, error: '只支持 POST' }, { allow: 'POST' })
       return
