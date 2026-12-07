@@ -1,0 +1,34 @@
+src/client/background/task-bar-styles.ts
+  s_f9db5d1c64eb31::t_9e18512720c4b5 4-6
+  s_f9db5d1c64eb31::t_c59b543b41dc43 30-31
+  s_f9db5d1c64eb31::t_39d0827a1861c4 42-43
+  s_f9db5d1c64eb31::t_7adb71e1d0eef3 74-76
+e2e/fake-cli.mjs
+  s_f9db5d1c64eb31::t_718b03e985f6ee 737-738
+  s_f9db5d1c64eb31::t_365d87d06fdad1 717-736,739-740,743-749
+  s_f9db5d1c64eb31::t_fbf674a4e8cdfe 741-742
+docs/release-notes/v1.0.1.md
+  s_f9db5d1c64eb31::t_8372d1203fbe85 13-16
+tests/client/background/task-bar-styles.test.ts
+  s_f9db5d1c64eb31::t_2c215311a2e41c 29,32,35-46
+  s_f9db5d1c64eb31::t_42eada9767548d 1-28,30-31,33-34,47-68,71-72
+  s_f9db5d1c64eb31::t_4441459e3b591f 69-70
+src/client/release-notes/v1.0.1.ts
+  s_f9db5d1c64eb31::t_8372d1203fbe85 19-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "b0e3789fa0cdb8d9e1c9ffd52fde9bc4e72424aa",
+  "prompts": {},
+  "sessions": {
+    "s_f9db5d1c64eb31": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "874f8fff-87dd-49bd-95d5-7bebfb8d5341",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
