@@ -1,0 +1,25 @@
+package.json
+  s_93f2fceabffecf::t_2422a33ff7ee02 4
+src/client/release-notes/v1.0.1.ts
+  s_93f2fceabffecf::t_17748e5eb6cba0 27-30
+docs/release-notes/v1.0.1.md
+  s_93f2fceabffecf::t_605270fec65f8b 21-24
+tests/package-description.test.ts
+  s_93f2fceabffecf::t_9009ed7d201301 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "05c31c43b28c5bbddf29562baf169fcfcb822fcb",
+  "prompts": {},
+  "sessions": {
+    "s_93f2fceabffecf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29af670d-e34f-4fd9-87eb-4b352f8523df",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
