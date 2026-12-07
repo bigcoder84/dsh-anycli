@@ -305,6 +305,43 @@ function quietBackground(sessionId, delay) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/**
+ * A command the turn waits on to its end. codex-acp reports it as a task all the same, and
+ * sends the task's end before its call's.
+ */
+async function waitedCommand(sessionId, delay) {
+  const taskId = `bg-${nextTaskId++}`
+  const toolCallId = `exec-${nextToolId++}`
+  const command = 'find . -name "*.ts"'
+  update(sessionId, {
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    title: command,
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: { command },
+  })
+  tasks.set(taskId, () => undefined)
+  taskUpdate(sessionId, {
+    sessionUpdate: 'async_task_spawned',
+    asyncTaskId: taskId,
+    name: command,
+    taskType: 'shell',
+    canStop: true,
+    toolCallId,
+  })
+  await sleep(delay)
+  endTask(sessionId, taskId, 'completed')
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId,
+    status: 'completed',
+    _meta: { terminal_exit: { exit_code: 0, signal: null, terminal_id: toolCallId } },
+  })
+  say(sessionId, 'found them')
+  return 'end_turn'
+}
+
 /** One command of a subagent, finishing <ms> after it starts. */
 async function subagentStep(sessionId, parentToolUseId, command, ms) {
   const toolCallId = `tool-${nextToolId++}`
@@ -476,6 +513,8 @@ function runPrompt(sessionId, text) {
       return quietBackground(sessionId, Number(argument ?? 50))
     case 'BACKGROUND':
       return background(sessionId, Number(argument ?? 50))
+    case 'WAITED':
+      return waitedCommand(sessionId, Number(argument ?? 50))
     case 'SUBAGENT':
       return subagent(sessionId, Number(argument ?? 50))
     case 'ASK':

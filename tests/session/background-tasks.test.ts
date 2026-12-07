@@ -134,4 +134,55 @@ describe('BackgroundTasks', () => {
     expect(ids).not.toContain('done-4')
     expect(ids).toContain('done-5')
   })
+
+  describe('a command its turn waits on', () => {
+    const onCall = (id: string, toolCallId: string): AsyncTaskUpdate => ({
+      kind: 'spawned',
+      id,
+      name: `task ${id}`,
+      taskType: 'shell',
+      canStop: true,
+      toolCallId,
+    })
+    const ids = (tasks: BackgroundTasks): readonly string[] => tasks.list.map((task) => task.id)
+
+    it('stays out of the list until its call returns', () => {
+      const tasks = new BackgroundTasks()
+      tasks.apply(onCall('w1', 'exec-1'), true)
+      tasks.apply(onCall('w2', 'exec-2'), true)
+      expect(ids(tasks)).toEqual([])
+      expect(tasks.all.map((task) => task.id)).toEqual(['w1', 'w2'])
+      expect(tasks.apply(state('w1', 'running'))).toBeUndefined()
+      tasks.callReturned('exec-1')
+      expect(ids(tasks)).toEqual(['w1'])
+    })
+
+    it('is forgotten, with nothing to tell, when it ends first', () => {
+      const tasks = new BackgroundTasks()
+      tasks.apply(onCall('w1', 'exec-1'), true)
+      expect(tasks.apply(state('w1', 'completed'))).toBeUndefined()
+      expect(tasks.all).toEqual([])
+      // The CLI's turn then starts on its own; no task of the user's is why.
+      expect(tasks.apply(spawned('turn-1', 'turn'))).toEqual({
+        type: 'started',
+        taskId: 'turn-1',
+        reason: '后台任务有新动态',
+      })
+    })
+
+    it('is background work once the turn ends, and stays so when announced again', () => {
+      const tasks = new BackgroundTasks()
+      tasks.apply(onCall('w1', 'exec-1'), true)
+      tasks.releaseAll()
+      tasks.apply(onCall('w1', 'exec-1'), true)
+      expect(ids(tasks)).toEqual(['w1'])
+      expect(tasks.apply(state('w1', 'completed'))).toEqual({ type: 'finished', taskId: 'w1', state: 'completed' })
+    })
+
+    it('never holds back a turn the CLI starts', () => {
+      const tasks = new BackgroundTasks()
+      expect(tasks.apply(spawned('turn-1', 'turn'), true)?.type).toBe('started')
+      expect(ids(tasks)).toEqual(['turn-1'])
+    })
+  })
 })

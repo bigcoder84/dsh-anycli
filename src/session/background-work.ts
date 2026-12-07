@@ -3,6 +3,9 @@
  * task's output, takes a turn the CLI starts on its own as the turn in flight and tells the
  * harness, ends that turn when its task ends, stops tasks, that turn included, and tells a
  * CLI that does not go back to work by itself that a task ended (see `auto-continue.ts`).
+ * A command counts as background work only once the CLI leaves it running: its call
+ * returned, or its turn ended. Until then the turn is waiting on it, as Codex does on every
+ * command codex-acp reports while it runs.
  * @module dsh-anycli/session/background-work
  */
 
@@ -36,6 +39,13 @@ export interface BackgroundHooks {
   readonly onError?: (error: unknown) => void
 }
 
+/** The part of a tool call update this reads. */
+interface ToolUpdate {
+  readonly toolCallId: string
+  readonly status?: string | null
+  readonly _meta?: unknown
+}
+
 /** What a task's command wrote, and how it ended. */
 interface TaskOutput {
   readonly output: string
@@ -48,6 +58,11 @@ export class BackgroundWork {
   private readonly autoContinue: AutoContinue
   /** By task id; only for tasks the CLI tied to a tool call. */
   private outputs: ReadonlyMap<string, TaskOutput> = new Map()
+  /**
+   * Calls of the turn in flight that returned. claude-agent-acp can report a task only after
+   * the call that backgrounded it has returned, and that task never kept the turn waiting.
+   */
+  private returned: ReadonlySet<string> = new Set()
 
   constructor(private readonly hooks: BackgroundHooks) {
     this.autoContinue = new AutoContinue({
@@ -73,7 +88,8 @@ export class BackgroundWork {
    */
   observe(update: AsyncTaskUpdate): void {
     const { turns } = this.hooks
-    const signal = this.tasks.apply(update)
+    const awaited = update.kind === 'spawned' && turns.active && this.isOpenCall(update.toolCallId)
+    const signal = this.tasks.apply(update, awaited)
     if (signal?.type === 'started') {
       this.autoContinue.cliTurnStarted()
       if (turns.adopt(signal.taskId)) this.hooks.onAutonomousTurn?.(signal.reason)
@@ -91,8 +107,12 @@ export class BackgroundWork {
    * @param update - the update.
    * @returns whether the call started a background task.
    */
-  observeToolUpdate(update: { readonly toolCallId: string; readonly _meta?: unknown }): boolean {
-    const task = this.tasks.list.find((candidate) => candidate.toolCallId === update.toolCallId)
+  observeToolUpdate(update: ToolUpdate): boolean {
+    if (update.status === 'completed' || update.status === 'failed') {
+      this.returned = new Set([...this.returned, update.toolCallId])
+      this.tasks.callReturned(update.toolCallId)
+    }
+    const task = this.tasks.all.find((candidate) => candidate.toolCallId === update.toolCallId)
     if (task === undefined) return false
     const report = readTerminalReport(update._meta)
     if (report === undefined) return true
@@ -102,9 +122,15 @@ export class BackgroundWork {
       output: appendOutput(before.output, report),
       ...(exitCode === undefined ? {} : { exitCode }),
     }
-    const kept = this.tasks.list.map((known) => known.id)
+    const kept = this.tasks.all.map((known) => known.id)
     this.outputs = new Map([...[...this.outputs].filter(([id]) => kept.includes(id)), [task.id, next]])
     return true
+  }
+
+  /** The turn in flight ended; whatever it left running is background work now. */
+  turnEnded(): void {
+    this.returned = new Set()
+    this.tasks.releaseAll()
   }
 
   /** The user wrote, which lifts the cap on turns this starts in a row. */
@@ -153,6 +179,10 @@ export class BackgroundWork {
   stopAll(): void {
     this.autoContinue.dispose()
     this.tasks.stopAll()
+  }
+
+  private isOpenCall(toolCallId: string | undefined): boolean {
+    return toolCallId !== undefined && !this.returned.has(toolCallId)
   }
 
   private endedTask(taskId: string): EndedTask | undefined {

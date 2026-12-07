@@ -4,7 +4,7 @@ import type { RequestMessage } from '@deepseek-ai/dsh-llm'
 import type { AsyncTaskUpdate } from '../src/async-tasks.ts'
 import { CONTINUE_GRACE_MS } from '../src/session/auto-continue.ts'
 import type { FakeTransport } from './fixtures/fake-transport.ts'
-import { collect, gate, setupWith, text, textOf, user } from './fixtures/cli-session-helpers.ts'
+import { collect, gate, setupWith, text, textOf, toolCall, toolUpdate, user } from './fixtures/cli-session-helpers.ts'
 
 const spawned = (id: string, taskType = 'shell', toolCallId?: string): AsyncTaskUpdate => ({
   kind: 'spawned',
@@ -132,6 +132,30 @@ describe('CliSession auto-continue', () => {
     const chunks = await reading
     expect(textOf(chunks)).toBe('answer')
     expect(chunks.some((chunk) => chunk.type === 'block-end' && chunk.block.type === 'tool-call')).toBe(false)
+  })
+
+  // codex-acp reports a command its turn waits on as background work too; the CLI already has
+  // its result, so a notice would only repeat it.
+  it('says nothing of a command the CLI waited on to its end', async () => {
+    const hold = gate()
+    const { fake, session } = await afterFirstTurn({ steering: true }, async (t) => {
+      t.update(toolCall('exec-2', { status: 'in_progress' }))
+      t.asyncTask(spawned('w1', 'shell', 'exec-2'))
+      t.asyncTask(ended('w1'))
+      t.update(toolUpdate('exec-2', { status: 'completed' }))
+      await hold.wait
+      return 'end_turn' as const
+    })
+    const reading = collect(session.stream({ messages: [user('1', 'go'), assistant(), user('2', 'find it')] }))
+    await vi.advanceTimersByTimeAsync(CONTINUE_GRACE_MS * 2)
+    expect(fake.steered).toEqual([])
+    expect(session.backgroundTasks.map((task) => task.id)).toEqual(['b1'])
+    // The call ends this step; the rest of the turn is the next step's to read.
+    await reading
+    hold.open()
+    await vi.advanceTimersByTimeAsync(CONTINUE_GRACE_MS * 2)
+    expect(fake.steered).toEqual([])
+    expect(fake.prompts).toHaveLength(2)
   })
 
   it('puts the news into a turn that is running when the task ends', async () => {

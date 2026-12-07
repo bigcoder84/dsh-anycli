@@ -6,6 +6,7 @@ import {
   allow,
   collect,
   finishOf,
+  gate,
   OPTIONS,
   setupWith,
   text,
@@ -171,5 +172,105 @@ describe('CliSession background work', () => {
     const { fake, session } = await afterFirstTurn()
     fake.close(new Error('gone'))
     expect(session.backgroundTasks[0]?.state).toBe('stopped')
+  })
+})
+
+/** Reported with the call that started it, as codex-acp and claude-agent-acp do. */
+const spawnedBy = (id: string, toolCallId: string): AsyncTaskUpdate => ({
+  kind: 'spawned',
+  id,
+  name: id,
+  taskType: 'shell',
+  canStop: true,
+  toolCallId,
+})
+const listed = (session: ReturnType<typeof setupWith>['session']): readonly string[] =>
+  session.backgroundTasks.map((task) => task.id)
+
+/** What a turn does around command `w1`, which it starts on call `exec-1`. */
+interface CommandSteps {
+  /** Once the command is reported. */
+  readonly reported?: (t: FakeTransport) => void
+  /** Once the test lets the turn go on. */
+  readonly resumed?: (t: FakeTransport) => void
+}
+
+/** A turn that starts command `w1` and goes on, to its end, when `go` is called. */
+function runsCommand(steps: CommandSteps = {}) {
+  const reported = gate()
+  const go = gate()
+  const script = async (t: FakeTransport): Promise<'end_turn'> => {
+    t.update(toolCall('exec-1', { status: 'in_progress' }))
+    t.asyncTask(spawnedBy('w1', 'exec-1'))
+    steps.reported?.(t)
+    reported.open()
+    await go.wait
+    steps.resumed?.(t)
+    t.update(text('done'))
+    return 'end_turn'
+  }
+  return { script, reported: reported.wait, go: go.open }
+}
+
+// codex-acp reports every command still running as a background terminal, even one its turn
+// is waiting on. Background work is what the CLI left running: past its call, or its turn.
+describe('CliSession background work: commands the CLI waits on', () => {
+  it('leaves out a command while its call runs, and forgets it once it ends there', async () => {
+    // codex-acp's order: the task's end, then its call's.
+    const turn = runsCommand({
+      resumed: (t) => {
+        t.asyncTask(ended('w1'))
+        t.update(toolUpdate('exec-1', { status: 'completed' }))
+      },
+    })
+    const { session } = setupWith({}, turn.script)
+    const reading = collect(session.stream({ messages: [user('1', 'find it')] }))
+    await turn.reported
+    expect(listed(session)).toEqual([])
+    expect(session.runningBackgroundCount).toBe(0)
+    turn.go()
+    await reading
+    expect(listed(session)).toEqual([])
+  })
+
+  it('lists a command whose call returns while it runs on', async () => {
+    const turn = runsCommand({
+      reported: (t) => {
+        t.update(toolUpdate('exec-1', { status: 'completed' }))
+      },
+    })
+    const { session } = setupWith({}, turn.script)
+    const reading = collect(session.stream({ messages: [user('1', 'build in the background')] }))
+    await turn.reported
+    expect(listed(session)).toEqual(['w1'])
+    turn.go()
+    await reading
+  })
+
+  it('lists a command whose call returned before it was reported', async () => {
+    const reported = gate()
+    const go = gate()
+    const { session } = setupWith({}, async (t) => {
+      t.update(toolCall('bash-1', { status: 'in_progress' }))
+      t.update(toolUpdate('bash-1', { status: 'completed' }))
+      t.asyncTask(spawnedBy('b1', 'bash-1'))
+      reported.open()
+      await go.wait
+      return 'end_turn' as const
+    })
+    const reading = collect(session.stream({ messages: [user('1', 'build in the background')] }))
+    await reported.wait
+    expect(listed(session)).toEqual(['b1'])
+    go.open()
+    await reading
+  })
+
+  it('lists a command its turn left running', async () => {
+    const turn = runsCommand()
+    const { session } = setupWith({}, turn.script)
+    turn.go()
+    await collect(session.stream({ messages: [user('1', 'start the server')] }))
+    expect(listed(session)).toEqual(['w1'])
+    expect(session.runningBackgroundCount).toBe(1)
   })
 })

@@ -116,6 +116,7 @@ export class CliSession {
   }
 
   private turnEnded(event: TurnEnd, report: boolean): void {
+    this.background.turnEnded()
     this.tools.failOpen()
     this.subagents.settleOpen()
     this.permissions.cancelAll()

@@ -816,6 +816,29 @@ await scenario('auto-continue: switched on, a CLI that stays idle hears its back
   }
 })
 
+// codex-acp reports a command its turn waits on as a task too. The CLI already has its result:
+// the bar leaves it out, and no notice of it follows, even with auto-continue on.
+await scenario('waited command: a command the turn waits on stays out of the bar', async () => {
+  await saveAutoContinue(true)
+  try {
+    await newCliSession(FAKE)
+    await send('WAITED 4000')
+    let shown = ''
+    const deadline = Date.now() + 30_000
+    while (turnEnds('WAITED 4000').length === 0 && Date.now() < deadline) {
+      shown += await barText()
+      await sleep(300)
+    }
+    await idle('WAITED 4000')
+    if (shown.includes('find')) throw new Error(`the bar showed the command: ${shown.slice(0, 200)}`)
+    await sleep(3000)
+    if (turnEnds('WAITED 4000').length !== 1) throw new Error('a notice of the command followed')
+    if ((await bodyText()).includes('[后台任务通知]')) throw new Error('the CLI was told of the command')
+  } finally {
+    await saveAutoContinue(false)
+  }
+})
+
 await scenario('not installed: choosing a CLI that is missing explains what is wrong', async () => {
   await newCliSession('Missing CLI')
   await send('anyone there')

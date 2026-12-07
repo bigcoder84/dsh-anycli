@@ -32,7 +32,11 @@ export interface InboxTargets {
    * Told of every tool call update of the session's own, read or not; background output comes so.
    * @returns whether the call started a background task.
    */
-  readonly onToolUpdate?: (update: { readonly toolCallId: string; readonly _meta?: unknown }) => boolean
+  readonly onToolUpdate?: (update: {
+    readonly toolCallId: string
+    readonly status?: string | null
+    readonly _meta?: unknown
+  }) => boolean
 }
 
 /** Sorts what one CLI session receives. */
