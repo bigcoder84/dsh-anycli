@@ -714,6 +714,39 @@ await scenario('background stop: the bar stops a task, and the CLI does not foll
   if (turnEnds('BACKGROUND 60000').length !== 1) throw new Error('the CLI followed up a stopped task')
 })
 
+// Only one dock can be the tab the input card closes. With a message queued, the bar stands as
+// a card of its own above the harness's queue dock: just as wide, and clear of it.
+await scenario('background with a queued message: the bar lines up above the queue dock', async () => {
+  await newCliSession(FAKE)
+  await send('BACKGROUND 60000')
+  await idle('BACKGROUND 60000')
+  await until(async () => (await barText()).includes('运行中'), 'task bar shows the running task')
+  await send('HANG')
+  await untilText('working')
+  await page.locator('[contenteditable=true]').first().click()
+  await page.keyboard.type('queued behind HANG')
+  await page.keyboard.press('Enter')
+  const queuePanel = page.locator('[data-queue-dock] > div').first()
+  await until(() => queuePanel.isVisible(), 'queue dock shows the queued message')
+  await shot('background-queued')
+  const bar = await taskBar().locator('.dsh-cli-tasks-panel').boundingBox()
+  const queue = await queuePanel.boundingBox()
+  if (bar === null || queue === null) throw new Error('the bar or the queue dock has no box')
+  if (Math.abs(bar.x - queue.x) > 1 || Math.abs(bar.width - queue.width) > 1)
+    throw new Error(`bar ${bar.x}+${bar.width} vs queue dock ${queue.x}+${queue.width}`)
+  if (bar.y + bar.height > queue.y)
+    throw new Error(`bar ends at ${bar.y + bar.height}, queue dock starts at ${queue.y}`)
+  await taskBar().getByRole('button', { name: '停止 fake build' }).click()
+  await until(async () => (await barText()).includes('已停止'), 'task bar shows the task stopped')
+  await page.getByRole('button', { name: '删除排队消息' }).click()
+  await until(async () => !(await queuePanel.isVisible()), 'queue dock empties')
+  await page
+    .getByRole('button', { name: /停止|中断|取消/ })
+    .last()
+    .click()
+  await idle('HANG')
+})
+
 // A subagent's commands run inside its own call. The conversation shows that call as one
 // card whose result lists the steps, and the bar above the input follows the subagent live.
 await scenario('subagent: one card for the subagent, its progress above the input', async () => {

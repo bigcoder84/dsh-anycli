@@ -1,7 +1,9 @@
 /**
  * Class names and styles of the task bar and the session list's background badge. The bar
  * takes the geometry of the harness's queued-message dock (QueueDock in ui-conversation): as
- * wide as the composer card, tucked into its top edge, in the menu's frosted panel. The
+ * wide as the composer card less two dock insets a side, tucked into its top edge, in the
+ * menu's frosted panel. Only one dock can be the tab the input card closes, so above the
+ * queue dock the bar stands as a card of its own, the way the harness's todo card does. The
  * fallbacks carry this plugin's guesses: the variables are the harness's own and may change.
  * @module dsh-anycli/client/background/task-bar-styles
  */
@@ -25,6 +27,8 @@ export const TASK_BAR_CLASSES = {
 
 const C = TASK_BAR_CLASSES
 const SPIN = 'dsh-cli-tasks-spin'
+/** The harness marks its queue dock with this, the one hook it keeps stable across builds. */
+const ABOVE_QUEUE = `.${C.bar}:has(~ [data-queue-dock])`
 
 export const TASK_BAR_STYLES = `
 .${C.bar} {
@@ -35,6 +39,8 @@ export const TASK_BAR_STYLES = `
   width: calc(100% - 2 * var(--dsh-cli-tasks-clearance) - 2 * var(--dsh-cli-tasks-inset));
   max-width: calc(var(--dsh-composer-card-max-width, 720px) - 2 * var(--dsh-cli-tasks-inset));
   margin: 0 auto calc(0px - var(--dsh-composer-stack-gap, 6px) - 3px);
+  /* The width leaves out two of the four insets; this completes them, as the queue dock does. */
+  padding: 0 var(--dsh-cli-tasks-inset);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
@@ -65,6 +71,9 @@ export const TASK_BAR_STYLES = `
   border-radius: inherit;
   pointer-events: none;
 }
+${ABOVE_QUEUE} { margin-bottom: 0; }
+${ABOVE_QUEUE} .${C.panel} { padding-bottom: 2px; border-radius: var(--dsw-radius-lg, 12px); }
+${ABOVE_QUEUE} .${C.panel}::after { border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .${C.head} {
   display: flex;
   align-items: center;
