@@ -47,15 +47,15 @@ dsh plugin --profile web add dsh-anycli@1.0.0
 <div align="right"><a href="#readme-top">返回顶部 ↑</a></div>
 
 
-| 功能 | Claude<br>Code | Kimi<br>CLI | Codex<br>CLI | PI<br>CLI | OMP<br>CLI | Open<br>Code |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 真实账号验证 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 免安装（`npx` 自动拉取） | ✅ | ✅ | ✅ | ✅ | 先装 `omp` | 先装 `opencode` |
-| 会话中途换模型<br><sub>输入框右侧的模型选择器</sub> | ✅ | 尚未验证 | ✅ | ✅ | ✅ | ✅ |
-| 快速模式<br><sub>模型选择器里思考深度左边的闪电</sub> | — | — | 尚未验证 | — | — | — |
-| 运行中插话<br><sub>DSH 里点「插话」发出的消息</sub> | 协议层已验证 | 尚未验证 | 协议层已验证 | 尚未验证 | 尚未验证 | 尚未验证 |
-| CLI 提问<br><sub>CLI 用提问工具问你时弹出的提问卡片</sub> | ✅ | 尚未验证 | ✅ | 尚未验证 | 尚未验证 | 尚未验证 |
-| 压缩上下文<br><sub>在 CLI 会话里输入 `/compact`</sub> | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 |
+| 功能 | Claude<br>Code | Kimi<br>CLI | Codex<br>CLI | PI<br>CLI | OMP<br>CLI | Open<br>Code | Grok<br>Build |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 真实账号验证 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 尚未验证 |
+| 免安装（`npx` 自动拉取） | ✅ | ✅ | ✅ | ✅ | 先装 `omp` | 先装 `opencode` | 先装 `grok` |
+| 会话中途换模型<br><sub>输入框右侧的模型选择器</sub> | ✅ | 尚未验证 | ✅ | ✅ | ✅ | ✅ | 尚未验证 |
+| 快速模式<br><sub>模型选择器里思考深度左边的闪电</sub> | — | — | 尚未验证 | — | — | — | 尚未验证 |
+| 运行中插话<br><sub>DSH 里点「插话」发出的消息</sub> | 协议层已验证 | 尚未验证 | 协议层已验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 |
+| CLI 提问<br><sub>CLI 用提问工具问你时弹出的提问卡片</sub> | ✅ | 尚未验证 | ✅ | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 |
+| 压缩上下文<br><sub>在 CLI 会话里输入 `/compact`</sub> | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 |
 
 ## 功能
 
@@ -258,6 +258,7 @@ DSH 设置里的「AnyCLI 设置」可以调整模型选择器里 CLI 的顺序�
 | OMP CLI | 不询问，直接执行 | 回合结束 |
 | OpenCode | 按它的权限配置询问，走 DSH 审批卡片 | 命令结束 |
 | CodeBuddy CLI | 尚未验证 | 尚未验证 |
+| Grok Build | 尚未验证 | 尚未验证 |
 
 继续跑的后台命令在会话关闭时才结束。表中是默认配置下在一台机器上的实测结果，配置和版本不同结果也可能不同。
 
@@ -298,6 +299,7 @@ OpenCode（项目的 `opencode.json`）：
       - { id: omp, name: OMP CLI, command: omp, args: [acp] }
       - { id: opencode, name: OpenCode, command: opencode, args: [acp] }
       - { id: codebuddy, name: CodeBuddy CLI, command: codebuddy, args: [--acp] }
+      - { id: grok, name: Grok Build, command: grok, args: [agent, stdio] }
       - { id: my-cli, name: My CLI, command: my-cli, args: [acp] }
 ```
 
@@ -326,6 +328,7 @@ OpenCode（项目的 `opencode.json`）：
 - 每次启动 DSH 后第一次用到某个 CLI，会短暂启动它询问模型。临时会话放在 DSH 主目录的 `anycli/model-probe`；能删的会删掉，OMP 只支持关闭，每次会留下约 4KB 记录。
 - CLI 启动的时间上限是 `startTimeoutMs`，默认 120 秒。Claude Code 的适配器连同依赖约 400MB，实测第一次启动约 100 秒，网速慢时要先调大。
 - CodeBuddy CLI 要先登录或配好 API Key，否则提示 `Authentication required`。
+- Grok Build（原 Cursor 的命令行产品）要先用官方脚本安装（`curl -fsSL https://x.ai/cli/install.sh | bash`），再运行 `grok login` 登录，否则提示 `Authentication required`。不要用 npm 上的 `@xai-official/grok`：它是改名前的旧引擎，只认 xAI 账号，用 `grok login` 登录后它仍然找不到凭据。
 - Kimi CLI 通过 `npx` 拉取 `@moonshot-ai/kimi-code`，需要 Node.js 22.19 或更高版本；要先在终端运行 `npx @moonshot-ai/kimi-code@2.5.2`（或已安装的 `kimi`），在里面用 `/login` 登录。
 - “默认”后面的模型名按用户级配置询问得到，项目配置（比如 `opencode.json`）指定了别的模型时名字可能对不上，但实际仍按 CLI 的设置走。
 - Codex 按停止后已启动的命令留在后台，DSH 退出时才清理。Claude Code 会把预计超过 10 分钟的命令放到后台；它也拒绝单独的 `sleep`。这两种后台命令都可以在输入框上方的[后台任务](#后台任务)栏里单独停止。
@@ -410,6 +413,7 @@ E2E_CLI='OMP CLI' E2E_CLI_ID=omp node e2e/real-cli.mjs
 E2E_CLI=OpenCode E2E_CLI_ID=opencode E2E_MODEL='opencode/DeepSeek V4.1 Flash Free' node e2e/real-cli.mjs
 E2E_CLI='CodeBuddy CLI' E2E_CLI_ID=codebuddy node e2e/real-cli.mjs   # 要先登录
 E2E_CLI='Kimi CLI' E2E_CLI_ID=kimi node e2e/real-cli.mjs             # 要先登录
+E2E_CLI='Grok Build' E2E_CLI_ID=grok node e2e/real-cli.mjs           # 要先登录
 
 # 停掉服务后重启，验证恢复会话、且不重放失败的消息：
 e2e/start-server.sh --keep &

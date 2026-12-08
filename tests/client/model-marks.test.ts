@@ -16,6 +16,10 @@ describe('modelMarkOf', () => {
     ['cli-opencode', 'openai/gpt-5.5', 'GPT-5.5', 'codex'],
     ['cli-opencode', 'openai/o4-mini', 'o4-mini', 'codex'],
     ['cli-codex', 'gpt-5-codex', 'gpt-5-codex', 'codex'],
+    // What Grok Build 1.0.106 reports before sign-in, from its initialize response.
+    ['cli-grok', 'grok-4.6', 'Grok 4.6', 'grok'],
+    ['cli-grok', 'grok-4.5', 'Grok 4.5', 'grok'],
+    ['cli-opencode', 'xai/grok-code-fast-1', 'Grok Code Fast 1', 'grok'],
     // Every model CodeBuddy currently reports, read from ~/.dsh/anycli/models.json.
     ['cli-codebuddy', 'hy4free', 'Hy4', 'hunyuan'],
     ['cli-codebuddy', 'hy4std', 'Hy4', 'hunyuan'],
@@ -52,6 +56,7 @@ describe('modelMarkOf', () => {
     expect(modelMarkOf({ provider: 'deepseek-official', model: 'chat', name: 'Chat' })).toBe('deepseek')
     expect(modelMarkOf({ provider: 'cli-claude', model: 'unknown-4', name: 'Unknown 4' })).toBe('claude')
     expect(modelMarkOf({ provider: 'cli-kimi', model: 'unknown-4', name: 'Unknown 4' })).toBe('kimi')
+    expect(modelMarkOf({ provider: 'cli-grok', model: 'unknown-4', name: 'Unknown 4' })).toBe('grok')
   })
 
   it('claims nothing for a provider it knows nothing about', () => {

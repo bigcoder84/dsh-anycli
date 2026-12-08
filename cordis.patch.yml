@@ -1,6 +1,7 @@
 # Each entry under `agents` becomes a provider named `cli-<id>`, which adds the CLI to
 # the composer's switcher and the model menu. The names and their order follow
-# desktop-cc-gui, whose experience this plugin brings to DSH.
+# desktop-cc-gui, whose experience this plugin brings to DSH; CLIs it does not have
+# come after them.
 - insert:
     - id: anycli
       name: dsh-anycli
@@ -34,3 +35,7 @@
             name: CodeBuddy CLI
             command: codebuddy
             args: [--acp]
+          - id: grok
+            name: Grok Build
+            command: grok
+            args: [agent, stdio]

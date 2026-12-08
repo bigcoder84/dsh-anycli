@@ -10,6 +10,15 @@ export const V1_0_1: ReleaseNote = {
   date: '2026-12-06',
   sections: [
     {
+      heading: '✨ 新功能',
+      items: [
+        {
+          title: '接入 Grok Build',
+          text: '模型选择器顶部多了 Grok Build（原 Cursor 的命令行产品）的标签。要先用官方脚本安装 `grok`（`curl -fsSL https://x.ai/cli/install.sh | bash`），再运行 `grok login` 登录。Grok 系列模型显示 Grok 的图标。尚未用真实账号完整验证。',
+        },
+      ],
+    },
+    {
       heading: '🐛 修复',
       items: [
         {

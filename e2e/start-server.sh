@@ -79,6 +79,10 @@ cat > "$E2E_ROOT/e2e.patch.yml" <<YAML
         name: CodeBuddy CLI
         command: codebuddy
         args: [--acp]
+      - id: grok
+        name: Grok Build
+        command: grok
+        args: [agent, stdio]
       - id: fake
         name: Fake CLI
         command: node

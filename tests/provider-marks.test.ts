@@ -10,6 +10,7 @@ describe('markOf', () => {
     ['cli-claude', 'claude'],
     ['cli-codebuddy', 'codebuddy'],
     ['cli-kimi', 'kimi'],
+    ['cli-grok', 'grok'],
     ['deepseek', 'deepseek'],
     ['my-deepseek-proxy', 'deepseek'],
   ])('gives %s its own mark', (provider, mark) => {

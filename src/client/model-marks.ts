@@ -28,6 +28,7 @@ const FAMILIES: readonly (readonly [ProviderMarkId, RegExp])[] = [
   ['kimi', /kimi|moonshot|(?:^|[\s/_.-])k\d/i],
   ['claude', /claude|(?:^|[\s/_.-])(?:opus|sonnet|haiku)(?:$|[\s/_.-]|\d)/i],
   ['codex', /gpt|codex|openai|(?:^|[\s/_.-])o\d(?:$|[\s/_.-])/i],
+  ['grok', /grok/i],
 ]
 
 /** Marks that name a model's maker. A CLI's own brand is not one of them. */
@@ -41,6 +42,7 @@ const VENDOR_MARKS: ReadonlySet<ProviderMarkId> = new Set<ProviderMarkId>([
   'kimi',
   'claude',
   'codex',
+  'grok',
 ])
 
 /**

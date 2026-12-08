@@ -46,8 +46,8 @@ ownership and no-endorsement terms apply there.
 - Claude: [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) call for
   written permission to use its logo beyond naming Claude Code in plain text. No such
   permission has been confirmed. The license below covers only the SVG path.
-- OpenAI (shown for Codex), Claude, Pi, OpenCode, CodeBuddy, Kimi, DeepSeek, Hunyuan, Zhipu,
-  MiniMax and StepFun: the SVG paths from
+- OpenAI (shown for Codex), Claude, Pi, OpenCode, CodeBuddy, Kimi, Grok, DeepSeek, Hunyuan,
+  Zhipu, MiniMax and StepFun: the SVG paths from
   [lobe-icons](https://github.com/lobehub/lobe-icons) v6.15.0, under this license:
 
 MIT License

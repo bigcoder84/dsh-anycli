@@ -18,6 +18,7 @@ export type ProviderMarkId =
   | 'claude'
   | 'codebuddy'
   | 'kimi'
+  | 'grok'
   | 'deepseek'
   | 'hunyuan'
   | 'zhipu'
@@ -42,6 +43,7 @@ const OWN_MARKS: ReadonlyMap<string, ProviderMarkId> = new Map<string, ProviderM
   [cliRoute('claude'), 'claude'],
   [cliRoute('codebuddy'), 'codebuddy'],
   [cliRoute('kimi'), 'kimi'],
+  [cliRoute('grok'), 'grok'],
 ])
 
 /** @returns the CLI routes that have a mark of their own, so a test can check them against the bundled CLIs. */
