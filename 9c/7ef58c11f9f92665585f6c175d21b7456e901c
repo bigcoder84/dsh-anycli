@@ -1,0 +1,53 @@
+src/client/model-marks.ts
+  s_5524bdfc3955d4::t_1b66a10c96d25d 31
+  s_5524bdfc3955d4::t_7a8b8def7f8746 45
+src/client/marks.tsx
+  s_5524bdfc3955d4::t_1b624f9a025262 65-67
+THIRD_PARTY_NOTICES.md
+  s_5524bdfc3955d4::t_a270c1f73d3486 49-50
+cordis.patch.yml
+  s_5524bdfc3955d4::t_09173f603d3b0a 38-39
+  s_5524bdfc3955d4::t_c9b2c1757165db 3-4
+  s_5524bdfc3955d4::t_bae07b8ee6e519 40-41
+tests/client/model-marks.test.ts
+  s_5524bdfc3955d4::t_280b333e742f0b 59
+  s_5524bdfc3955d4::t_a191de03064ece 19-22
+e2e/start-server.sh
+  s_5524bdfc3955d4::t_2c3fa1594e1a10 84-85
+  s_5524bdfc3955d4::t_0ebeeb588162b7 82-83
+README.md
+  s_5524bdfc3955d4::t_866bec7dd1a90d 416
+  s_5524bdfc3955d4::t_b5a7a5efe9cf9f 261
+  s_5524bdfc3955d4::t_09a8afc840f03e 53,302,331
+  s_5524bdfc3955d4::t_6897dd48387f10 50-52,54-58
+tests/provider-marks.test.ts
+  s_5524bdfc3955d4::t_8cbfe76281542f 13
+docs/release-notes/v1.0.1.md
+  s_5524bdfc3955d4::t_d6b47dc3b321be 11
+  s_5524bdfc3955d4::t_feba0839e30684 7-10,12
+src/client/provider-marks.ts
+  s_5524bdfc3955d4::t_9aa6cb340e2539 21
+  s_5524bdfc3955d4::t_4e9710a8e15b9b 46
+src/client/release-notes/v1.0.1.ts
+  s_5524bdfc3955d4::t_d6b47dc3b321be 17
+  s_5524bdfc3955d4::t_8e215c54ab6372 13-16,18-20
+tests/default-agents.test.ts
+  s_5524bdfc3955d4::t_f8697c9703801b 20
+  s_5524bdfc3955d4::t_d3bdc65fd68e91 8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "9c7ef58c11f9f92665585f6c175d21b7456e901c",
+  "prompts": {},
+  "sessions": {
+    "s_5524bdfc3955d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f3c3f149-2d0d-459b-852f-73b5358b3dbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
