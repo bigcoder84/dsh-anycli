@@ -1,0 +1,23 @@
+README.md
+  s_5524bdfc3955d4::t_b5cf2765023869 34,37,45
+docs/release-notes/v1.0.1.md
+  s_5524bdfc3955d4::t_b5cf2765023869 3,37-39
+src/client/release-notes/v1.0.1.ts
+  s_5524bdfc3955d4::t_b5cf2765023869 10,49-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "793e28080c2f29a1e6ffd31939b3e27c2a8236e2",
+  "prompts": {},
+  "sessions": {
+    "s_5524bdfc3955d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f3c3f149-2d0d-459b-852f-73b5358b3dbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
