@@ -5,7 +5,7 @@
  * @module dsh-anycli/session/native-settings
  */
 
-import type { CliChoiceList, CliModelList } from '../model-options.ts'
+import type { CliChoiceList, CliModelList, CliSpeedList } from '../model-options.ts'
 import type { ChoiceState } from './choice-state.ts'
 import { ModeState } from './mode-state.ts'
 import type { ConfigOptions, ModelTarget } from './model-state.ts'
@@ -19,6 +19,8 @@ export interface SettingsStart {
   readonly initialMode?: string
   /** A fast mode picked before this session existed. */
   readonly initialSpeed?: string
+  /** The fast mode the composer showed before this session existed; see `CliSessionOptions`. */
+  readonly shownSpeed?: CliSpeedList | null
   /** Told when the CLI would not take the mode picked before it started. */
   readonly onModeRefused?: (mode: string) => void
   /** Told when the CLI would not take the fast mode picked before it started. */
@@ -39,7 +41,11 @@ export class NativeSettings {
     report: (options: ConfigOptions) => void,
   ) {
     this.mode = new ModeState(() => start.knownModels?.()?.modes, report, start.initialMode)
-    this.speed = new SpeedState(() => start.knownModels?.()?.speed, report, start.initialSpeed)
+    // Until the CLI reports, the composer keeps showing what it showed before the session existed.
+    const { shownSpeed } = start
+    const knownSpeed = (): CliSpeedList | undefined =>
+      shownSpeed === undefined ? start.knownModels?.()?.speed : (shownSpeed ?? undefined)
+    this.speed = new SpeedState(knownSpeed, report, start.initialSpeed)
   }
 
   /**

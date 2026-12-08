@@ -29,6 +29,20 @@ function target(fake: FakeTransport): ModelTarget {
   return { transport: fake, acpSessionId: 'acp-1', label: 'OpenCode' }
 }
 
+// A new session reporting the pick has not confirmed it yet: the first step settles it, after
+// the model, without a request when the CLI is already on it.
+describe('ModeState.observe', () => {
+  it('keeps a pick made before the CLI started until the first step settles it', async () => {
+    const fake = new FakeTransport()
+    const state = new ModeState(() => MODES, vi.fn(), 'plan')
+    state.observe(reported('plan'))
+    expect(state.pending).toBe('plan')
+    await expect(state.settle(target(fake), undefined)).resolves.toBeUndefined()
+    expect(state.pending).toBeUndefined()
+    expect(fake.setConfigCalls).toEqual([])
+  })
+})
+
 describe('ModeState.settle', () => {
   it('has nothing to do without a pick', async () => {
     const fake = new FakeTransport()

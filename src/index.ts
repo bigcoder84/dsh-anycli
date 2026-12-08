@@ -139,6 +139,7 @@ export default class CliBridge extends Service {
       ask: (agent, request, signal) => this.prompts.approve(agent, request, signal),
       warn: (message) => ctx.logger.warn(message),
       onCliSelected: (provider) => this.catalog.ensureListed(provider),
+      knownModels: (provider) => this.catalog.known(provider),
       createSession: (agent, sessionId, cwd, start) => this.createSession(agent, sessionId, cwd, start),
     })
     const modelCache = new ModelCacheFile(this.homePath(PLUGIN_HOME, MODEL_CACHE_FILE))
@@ -444,6 +445,7 @@ export default class CliBridge extends Service {
       ...(start.initialMode === undefined ? {} : { initialMode: start.initialMode }),
       ...(start.onModeRefused === undefined ? {} : { onModeRefused: start.onModeRefused }),
       ...(start.initialSpeed === undefined ? {} : { initialSpeed: start.initialSpeed }),
+      ...(start.shownSpeed === undefined ? {} : { shownSpeed: start.shownSpeed }),
       ...(start.onSpeedRefused === undefined ? {} : { onSpeedRefused: start.onSpeedRefused }),
       onEfforts: (model, effort) => this.catalog.learnEfforts(provider, model, effort),
       onModes: (modes) => this.catalog.learnModes(provider, modes),

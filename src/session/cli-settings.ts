@@ -28,6 +28,8 @@ export class CliSettings {
   private readonly native: NativeSettings
   /** Levels the CLI reported, by model, not yet passed on; see `onEfforts`. */
   private heldEfforts: ReadonlyMap<string, CliEffortList | undefined> = new Map()
+  /** Whether a step has switched the CLI yet; only the first follows what the composer showed. */
+  private switched = false
 
   constructor(private readonly options: CliSessionOptions) {
     this.model = new ModelState(options.knownModels, (reported, isNewSession) => {
@@ -96,6 +98,12 @@ export class CliSettings {
    */
   async apply({ model, reasoningEffort }: Selection, where: ModelTarget, signal?: AbortSignal): Promise<string[]> {
     await this.model.apply(model, where, signal)
+    const { shownSpeed } = this.options
+    if (!this.switched && shownSpeed !== undefined) {
+      // Until now the composer showed what it knew before this session; see `SpeedState.keepShown`.
+      this.native.speed.keepShown(shownSpeed ?? undefined)
+    }
+    this.switched = true
     const kept = await this.effort.apply(reasoningEffort, where, signal)
     const notices =
       kept !== undefined && reasoningEffort !== undefined

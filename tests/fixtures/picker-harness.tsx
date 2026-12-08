@@ -48,6 +48,16 @@ export const fast = (current: string): NativeModes => ({
   ],
 })
 
+/** As Grok Build reports its fast tier. */
+export const grokFast = (current: string): NativeModes => ({
+  configId: 'fast',
+  current,
+  options: [
+    { value: 'false', name: 'Standard' },
+    { value: 'true', name: 'Fast' },
+  ],
+})
+
 export const NO_SETTINGS: ModeReply = { modes: undefined, pending: undefined }
 
 const LEVELS = {

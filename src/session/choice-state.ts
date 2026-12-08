@@ -66,6 +66,8 @@ export class ChoiceState {
   private list: CliChoiceList | undefined
   /** The value the user picked, until the CLI confirms it. */
   private wanted: string | undefined
+  /** Whether a pick has gone to the started CLI; see {@link observe}. */
+  private applied = false
 
   /**
    * @param kind - which setting this is.
@@ -98,6 +100,14 @@ export class ChoiceState {
   }
 
   /**
+   * Hold a value to send like a pick, though the user did not pick it.
+   * @param value - a value as the CLI reported it.
+   */
+  protected hold(value: string): void {
+    this.wanted = value
+  }
+
+  /**
    * Give up the pick without sending it.
    * @returns the value that was waiting, if any.
    */
@@ -108,14 +118,17 @@ export class ChoiceState {
   }
 
   /**
-   * A report of the CLI's options. The confirmed value clears a pending pick.
+   * A report of the CLI's options. The confirmed value clears a pending pick, but not one made
+   * before the CLI started: the first step switches the model before sending it, and a CLI can
+   * move its fast mode with the model, as Grok Build does when it turns it off for a Claude
+   * model. A new session already on the pick has not confirmed it for the model that will run.
    * @param options - the options the CLI answered with.
    * @returns the setting as known after this report.
    */
   observe(options: ConfigOptions): CliChoiceList | undefined {
     if (options == null) return this.list
     this.list = this.kind.read(options, this.list)
-    if (this.list?.current === this.wanted) this.wanted = undefined
+    if (this.applied && this.list?.current === this.wanted) this.wanted = undefined
     return this.list
   }
 
@@ -138,6 +151,7 @@ export class ChoiceState {
    * @throws when the started CLI does not offer that value, or refuses the change.
    */
   async apply(where: ModelTarget, signal: AbortSignal | undefined): Promise<CliChoiceList | undefined> {
+    this.applied = true
     const { list, wanted, kind } = this
     if (list === undefined || wanted === undefined) return list
     if (list.current === wanted) {

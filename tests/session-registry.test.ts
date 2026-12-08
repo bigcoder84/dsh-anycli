@@ -546,6 +546,86 @@ describe('fast mode', () => {
     registry.disposeSession('dsh-1')
     expect(registry.speedStateFor('dsh-1', 'cli-x')).toEqual({})
   })
+
+  // The mode route shows a CLI not started yet the fast mode the probe saw on the selected model.
+  it('starts a session on what the probe saw for the selected model', () => {
+    const agent = fakeAgent()
+    vi.mocked(agent.model.current).mockReturnValue({ provider: 'cli-x', model: 'big' })
+    const known = { configId: 'model', current: 'small', options: [], speeds: { big: { ...FAST, current: 'on' } } }
+    const { deps, registry } = setup({ getAgent: () => agent, knownModels: () => known })
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[0]?.[3]).toMatchObject({ shownSpeed: { current: 'on' } })
+  })
+
+  it('starts a session the probe knows nothing for on no bolt', () => {
+    const { deps, registry } = setup()
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[0]?.[3]).toMatchObject({ shownSpeed: null })
+  })
+
+  // A dead session showed its own state, which Grok Build may have changed since the pick
+  // stored here: it turns fast mode off for a Claude model.
+  it('starts a replacement on what the dead session showed, not on an older pick', async () => {
+    const live = fakeSession({ speed: FAST, replaceable: true, switchSpeed: vi.fn(() => Promise.resolve(FAST)) })
+    const { deps, registry } = setup({ createSession: vi.fn(() => live) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    await registry.switchSpeed('dsh-1', 'cli-x', 'on')
+    registry.resolveSession('cli-x', 'dsh-1')
+    const start = vi.mocked(deps.createSession).mock.calls[1]?.[3]
+    expect(start).toMatchObject({ shownSpeed: FAST })
+    expect(start).not.toHaveProperty('initialSpeed')
+  })
+
+  it('starts a replacement on the pick its dead session had not sent yet', () => {
+    const dead = fakeSession({ speed: FAST, pendingSpeed: 'on', replaceable: true })
+    const { deps, registry } = setup({ createSession: vi.fn(() => dead) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[1]?.[3]).toMatchObject({ shownSpeed: FAST, initialSpeed: 'on' })
+  })
+
+  it('starts a replacement on no bolt when the dead session showed none', () => {
+    const { deps, registry } = setup({ createSession: vi.fn(() => fakeSession({ replaceable: true })) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[1]?.[3]).toMatchObject({ shownSpeed: null })
+  })
+
+  // The composer read the route before the probe answered and is not told when it does: its
+  // bolt stays as it was, so a fast mode learned since must not run.
+  it('starts a session on what the composer was told, not on what the probe learned since', () => {
+    const known = { configId: 'model', current: 'small', options: [], speed: { ...FAST, current: 'on' } }
+    const { deps, registry } = setup({ knownModels: () => known })
+    registry.noteShownSpeed('dsh-1', 'cli-x', undefined)
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[0]?.[3]).toMatchObject({ shownSpeed: null })
+  })
+
+  it('starts a replacement on what the composer was last told', () => {
+    const dead = fakeSession({ speed: FAST, replaceable: true })
+    const { deps, registry } = setup({ createSession: vi.fn(() => dead) })
+    registry.resolveSession('cli-x', 'dsh-1')
+    registry.noteShownSpeed('dsh-1', 'cli-x', undefined)
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[1]?.[3]).toMatchObject({ shownSpeed: null })
+  })
+
+  it('does not start one CLI on what the composer was told for another', () => {
+    const known = { configId: 'model', current: 'small', options: [], speed: FAST }
+    const { deps, registry } = setup({ knownModels: () => known })
+    registry.noteShownSpeed('dsh-1', 'cli-y', undefined)
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[0]?.[3]).toMatchObject({ shownSpeed: FAST })
+  })
+
+  it('forgets what the composer was told with its session', () => {
+    const known = { configId: 'model', current: 'small', options: [], speed: FAST }
+    const { deps, registry } = setup({ knownModels: () => known })
+    registry.noteShownSpeed('dsh-1', 'cli-x', undefined)
+    registry.disposeSession('dsh-1')
+    registry.resolveSession('cli-x', 'dsh-1')
+    expect(vi.mocked(deps.createSession).mock.calls[0]?.[3]).toMatchObject({ shownSpeed: FAST })
+  })
 })
 
 // Switching a CLI off stops what it is running; other CLIs carry on.

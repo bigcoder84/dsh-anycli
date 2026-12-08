@@ -1,0 +1,25 @@
+/**
+ * The 版本记录 page for v1.0.2, written alongside docs/release-notes/v1.0.2.md.
+ * @module dsh-anycli/client/release-notes/v1.0.2
+ */
+
+import type { ReleaseNote } from './types.ts'
+
+export const V1_0_2: ReleaseNote = {
+  version: '1.0.2',
+  date: '2026-12-08',
+  sections: [
+    {
+      heading: '✨ 新功能',
+      items: [
+        {
+          title: 'Grok Build 支持快速模式',
+          text: 'Grok Build 会话里，当前模型有 fast 档时（Grok、Composer、大部分 GPT、Claude Opus 等），思考深度左边会出现闪电按钮，用法和 Codex CLI 一样：点一下开启或关闭，开启后选择器按钮上也多一个闪电。换到没有 fast 档的模型或 Claude 模型时，Grok 会自动关掉快速模式，闪电随之变暗或消失。',
+        },
+        {
+          text: '会话开始前闪电显示什么，第一条消息就按什么发送；没显示闪电时按关闭处理。Grok 换模型时会带上默认模型的快速模式，插件会先把它调成闪电显示的状态，不会在显示关闭时按快速模式发出、多耗用量。CLI 进程退出后，下一条消息启动的新进程也按退出前闪电显示的状态继续。',
+        },
+      ],
+    },
+  ],
+}

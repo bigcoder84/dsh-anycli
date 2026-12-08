@@ -18,6 +18,7 @@ import {
   MODES,
   NO_SETTINGS,
   fast,
+  grokFast,
   openPicker,
   renderPicker,
   trigger,
@@ -176,6 +177,24 @@ describe('the fast-mode bolt', () => {
     })
     await h.user.click(bolt())
     expect(h.write).toHaveBeenCalledWith('cli-codex', 'off', 'speed')
+  })
+
+  // Grok Build values its fast mode by the strings `true` and `false`, not `on` and `off`.
+  it("toggles Grok Build's fast mode by the values it reported", async () => {
+    const grok = (current: string): ModeReply => ({ ...SETTINGS, speed: grokFast(current) })
+    const h = renderPicker({ reply: grok('false'), write: () => Promise.resolve(grok('true')) })
+    await openPicker(h)
+    await vi.waitFor(() => {
+      expect(bolt().getAttribute('aria-pressed')).toBe('false')
+    })
+    await h.user.click(bolt())
+    expect(h.write).toHaveBeenCalledWith('cli-codex', 'true', 'speed')
+    await vi.waitFor(() => {
+      expect(bolt().getAttribute('aria-pressed')).toBe('true')
+    })
+    expect(trigger().getAttribute('aria-label')).toContain('快速模式')
+    await h.user.click(bolt())
+    expect(h.write).toHaveBeenLastCalledWith('cli-codex', 'false', 'speed')
   })
 
   it('counts a pick the CLI has not taken yet as on, saying when it applies', async () => {

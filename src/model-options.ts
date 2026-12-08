@@ -6,7 +6,7 @@
  */
 
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
-import { compactDescription, DEFAULT_MODEL_ID, FAST_MODE_OFF, FAST_MODE_ON } from './constants.ts'
+import { compactDescription, DEFAULT_MODEL_ID, fastModeEnds } from './constants.ts'
 
 /** One model a CLI offers. */
 export interface CliModelOption {
@@ -39,8 +39,8 @@ export interface CliChoiceList {
 export type CliModeList = CliChoiceList
 
 /**
- * A CLI's fast mode, `on` or `off`. It belongs to the active model: Codex reports it only
- * while that model has a fast tier.
+ * A CLI's fast mode, in the CLI's own values: `on` or `off` for Codex, `true` or `false` for
+ * Grok Build. It belongs to the active model: each reports it only while that model has a fast tier.
  */
 export type CliSpeedList = CliChoiceList
 
@@ -76,10 +76,11 @@ const MODEL_CATEGORY = 'model'
 const MODE_CATEGORY = 'mode'
 const EFFORT_CATEGORY = 'thought_level'
 /**
- * codex-acp's id for its fast mode. The id has held across versions while the category moved,
- * from `model_config` (2.5) to `speed` (2.12), so the id is what identifies it.
+ * The ids CLIs give their fast mode: codex-acp's `fast-mode`, and Grok Build's `fast`. ACP has
+ * no category for it: codex-acp moved its own from `model_config` (2.5) to `speed` (2.12), and
+ * Grok Build sets none, so the id is what identifies it.
  */
-const SPEED_OPTION_ID = 'fast-mode'
+const SPEED_OPTION_IDS: ReadonlySet<string> = new Set(['fast-mode', 'fast'])
 /** Joins a model name and the detail that distinguishes it. */
 const NAME_SEPARATOR = ' · '
 
@@ -178,14 +179,29 @@ export function readModeList(configOptions: ConfigOptions): CliModeList | undefi
 
 /**
  * Find the CLI's fast mode. Only a select is read, since the plugin does not announce
- * boolean options, and only one offering both `on` and `off`, the two values the toggle sends.
+ * boolean options, and only one offering both ends of a known spelling, which the toggle sends.
  * @param configOptions - the options a CLI reported, if any.
  * @returns the fast mode, or undefined when the active model has none.
  */
 export function readSpeedList(configOptions: ConfigOptions): CliSpeedList | undefined {
-  const speed = readChoice(selectsOf(configOptions).find((candidate) => candidate.id === SPEED_OPTION_ID))
-  const offers = (value: string): boolean => speed?.options.some((option) => option.value === value) ?? false
-  return offers(FAST_MODE_ON) && offers(FAST_MODE_OFF) ? speed : undefined
+  const speed = readChoice(selectsOf(configOptions).find(({ id }) => isText(id) && SPEED_OPTION_IDS.has(id)))
+  if (speed === undefined) return undefined
+  return fastModeEnds(speed.options.map((option) => option.value)) === undefined ? undefined : speed
+}
+
+/**
+ * The fast mode a CLI not started yet is shown with, for the model selected: what the probe saw
+ * on it, having switched its own session to each model since a CLI reports a fast mode only for
+ * the model a session is on. A model the probe could not switch to shows none until the CLI
+ * starts and reports for itself.
+ * @param known - what the probe learned, if anything.
+ * @param model - the selected model; omitted or `default` means the CLI's own.
+ * @returns the fast mode shown, or undefined when none is known.
+ */
+export function probedSpeed(known: CliModelList | undefined, model: string | undefined): CliSpeedList | undefined {
+  if (known === undefined) return undefined
+  if (model === undefined || model === DEFAULT_MODEL_ID || model === known.current) return known.speed
+  return known.speeds?.[model] ?? undefined
 }
 
 /**

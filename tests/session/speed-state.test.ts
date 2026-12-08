@@ -61,8 +61,18 @@ describe('SpeedState.observe', () => {
     expect(state.observe([])).toEqual(OFF)
   })
 
-  it('clears a pick once the CLI reports it', () => {
+  // The first step switches the model before sending the pick, and the switch can move the
+  // fast mode: Grok Build turns it off for a Claude model.
+  it('keeps a pick made before the CLI started, even when the new session reports it', () => {
     const state = new SpeedState(() => OFF, vi.fn(), 'on')
+    state.observe([model(), fast('on')])
+    expect(state.pending).toBe('on')
+  })
+
+  it('clears a pick once the running CLI reports it', async () => {
+    const state = new SpeedState(() => OFF, vi.fn())
+    await state.apply(target(new FakeTransport()), undefined)
+    state.choose('on')
     state.observe([model(), fast('on')])
     expect(state.pending).toBeUndefined()
   })
@@ -136,6 +146,46 @@ describe('SpeedState.settle', () => {
     const fake = new FakeTransport()
     const state = new SpeedState(() => undefined, vi.fn(), 'off')
     await expect(state.settle(target(fake), undefined)).resolves.toBeUndefined()
+    expect(state.pending).toBeUndefined()
+  })
+})
+
+describe('SpeedState.keepShown', () => {
+  const ON: CliSpeedList = { ...OFF, current: 'on' }
+
+  it('holds what the bolt showed when the CLI came up on another', () => {
+    const state = new SpeedState(() => OFF, vi.fn())
+    state.observe([model(), fast('on')])
+    state.keepShown(OFF)
+    expect(state.pending).toBe('off')
+  })
+
+  it('never takes the place of a pick made before the session existed', () => {
+    const state = new SpeedState(() => OFF, vi.fn(), 'on')
+    state.keepShown(OFF)
+    expect(state.pending).toBe('on')
+  })
+
+  // A pick the running CLI already took leaves nothing pending, which is not the same as none.
+  it('never undoes a pick the running CLI already took', async () => {
+    const fake = new FakeTransport()
+    fake.setConfigResult = [model(), fast('on')]
+    const state = new SpeedState(() => OFF, vi.fn())
+    state.choose('on')
+    await state.apply(target(fake), undefined)
+    state.keepShown(OFF)
+    expect(state.pending).toBeUndefined()
+  })
+
+  it('counts no bolt as off', () => {
+    const state = new SpeedState(() => ON, vi.fn())
+    state.keepShown(undefined)
+    expect(state.pending).toBe('off')
+  })
+
+  it('has nothing to hold when the model has no fast mode and none was shown', () => {
+    const state = new SpeedState(() => undefined, vi.fn())
+    state.keepShown(undefined)
     expect(state.pending).toBeUndefined()
   })
 })

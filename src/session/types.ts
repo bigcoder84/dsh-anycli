@@ -5,7 +5,7 @@
  */
 
 import type { RequestMessage } from '@deepseek-ai/dsh-llm'
-import type { CliEffortList, CliModeList, CliModelList } from '../model-options.ts'
+import type { CliEffortList, CliModeList, CliModelList, CliSpeedList } from '../model-options.ts'
 import type { ReadImage } from '../prompt-images.ts'
 import type { AcpTransport, TransportHandlers } from '../transport.ts'
 import type { AskQuestions } from './cli-questions.ts'
@@ -50,6 +50,12 @@ export interface CliSessionOptions {
   readonly onModeRefused?: (mode: string) => void
   /** A fast mode the user picked before this session existed, sent with the first step like a mode. */
   readonly initialSpeed?: string
+  /**
+   * The fast mode the composer showed before this session existed, `null` when it showed none.
+   * Shown until the CLI reports its own, and kept for the first message; see
+   * `SpeedState.keepShown`. Absent, the catalog's default model stands in and nothing is kept.
+   */
+  readonly shownSpeed?: CliSpeedList | null
   /** Told when the CLI would not take {@link initialSpeed}, which the session has then dropped. */
   readonly onSpeedRefused?: (value: string) => void
   /** Reads pasted images from the harness; absent when it has no attachment service. */

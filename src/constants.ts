@@ -64,12 +64,38 @@ export const GIT_ROUTE_PREFIX = '/dsh-anycli/git'
  */
 export const MODE_ROUTE_PREFIX = '/dsh-anycli/modes'
 
+/** The two values of a CLI's fast mode, spelled as that CLI spells them. */
+export interface FastModeEnds {
+  readonly on: string
+  readonly off: string
+}
+
 /**
- * Codex's fast mode, as codex-acp reports it: a select whose values are these two. The
- * composer shows it as one toggle, so both ends of it must be known by value.
+ * How CLIs spell the two ends of their fast mode: codex-acp `on` and `off`, Grok Build the
+ * strings `true` and `false`. ACP has no fast mode of its own, so the composer, which shows
+ * it as one toggle, must know both ends by value. Values go back exactly as the CLI sent them.
  */
-export const FAST_MODE_ON = 'on'
-export const FAST_MODE_OFF = 'off'
+const FAST_MODE_SPELLINGS: readonly FastModeEnds[] = [
+  { on: 'on', off: 'off' },
+  { on: 'true', off: 'false' },
+]
+
+/**
+ * Find which of a fast mode's values turn it on and off.
+ * @param values - the values the CLI offers.
+ * @returns both ends, or undefined when the values hold no known pair.
+ */
+export function fastModeEnds(values: readonly string[]): FastModeEnds | undefined {
+  return FAST_MODE_SPELLINGS.find(({ on, off }) => values.includes(on) && values.includes(off))
+}
+
+/**
+ * Whether a fast-mode value turns it on. No spelling uses another's `on` as its `off`, so the
+ * value alone decides.
+ * @param value - a value as the CLI reported it, or nothing.
+ * @returns true for any spelling of on.
+ */
+export const isFastModeOn = (value: string | undefined): boolean => FAST_MODE_SPELLINGS.some(({ on }) => on === value)
 
 /**
  * The route the settings page's CLI list posts to: it lists every configured CLI with its

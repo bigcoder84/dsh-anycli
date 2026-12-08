@@ -42,6 +42,7 @@ function setup(
       selectedModel: () => undefined,
       modeStateFor: () => ({}),
       speedStateFor: () => ({}),
+      noteShownSpeed: vi.fn(),
       switchMode: vi.fn(() => Promise.resolve(undefined)),
       switchSpeed: vi.fn(() => Promise.resolve(undefined)),
       ...registry,
@@ -52,6 +53,23 @@ function setup(
 }
 
 describe('modeRoutes state', () => {
+  // The registry starts the CLI on what the composer was told, so every answer is noted.
+  it('tells the registry what the composer was shown', () => {
+    const { deps, routes } = setup()
+    routes.modeState('dsh-1', 'cli-codex')
+    expect(deps.registry.noteShownSpeed).toHaveBeenLastCalledWith('dsh-1', 'cli-codex', FAST)
+    const live = setup({ isLive: () => true })
+    live.routes.modeState('dsh-1', 'cli-codex')
+    expect(live.deps.registry.noteShownSpeed).toHaveBeenLastCalledWith('dsh-1', 'cli-codex', undefined)
+  })
+
+  // A pick is checked before it is sent; only the answer after it reaches the composer.
+  it('notes nothing while checking a pick', async () => {
+    const { deps, routes } = setup()
+    await routes.switchSpeed('dsh-1', 'cli-codex', 'on')
+    expect(deps.registry.noteShownSpeed).not.toHaveBeenCalled()
+  })
+
   it('fills in from the catalog before the CLI starts', () => {
     const { routes } = setup({ speedStateFor: () => ({ pending: 'on' }) })
     expect(routes.modeState('dsh-1', 'cli-codex')).toEqual({ modes: MODES, speed: FAST, speedPending: 'on' })

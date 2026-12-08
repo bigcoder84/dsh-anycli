@@ -27,7 +27,7 @@ export interface ModeReply {
   readonly modes: NativeModes | undefined
   /** A mode picked before the CLI started, not confirmed yet. */
   readonly pending: string | undefined
-  /** The CLI's fast mode, `on` or `off`; absent while its model has none. */
+  /** The CLI's fast mode in its own values, such as `on` and `off`; absent while its model has none. */
   readonly speed?: NativeModes | undefined
   /** A fast mode picked before the CLI started, not confirmed yet. */
   readonly speedPending?: string | undefined

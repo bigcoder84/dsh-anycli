@@ -7,8 +7,8 @@
  * @module dsh-anycli/mode-bridge
  */
 
-import { DEFAULT_MODEL_ID } from './constants.ts'
-import type { CliChoiceList, CliModelList, CliSpeedList } from './model-options.ts'
+import { probedSpeed } from './model-options.ts'
+import type { CliChoiceList, CliModelList } from './model-options.ts'
 import type { ModeRoutes, ModeRouteState } from './mode-routes.ts'
 import type { CliSessionRegistry } from './session-registry.ts'
 import { assertOffered } from './session/choice-state.ts'
@@ -20,20 +20,16 @@ import { SPEED_KIND } from './session/speed-state.ts'
 export interface ModeBridgeDeps {
   readonly registry: Pick<
     CliSessionRegistry,
-    'isCliRoute' | 'isLive' | 'selectedModel' | 'modeStateFor' | 'speedStateFor' | 'switchMode' | 'switchSpeed'
+    | 'isCliRoute'
+    | 'isLive'
+    | 'selectedModel'
+    | 'modeStateFor'
+    | 'speedStateFor'
+    | 'noteShownSpeed'
+    | 'switchMode'
+    | 'switchSpeed'
   >
   readonly catalog: { known(provider: string): CliModelList | undefined }
-}
-
-/**
- * The fast mode the probe saw on a session's selected model. The probe switched its own session
- * to each model, since Codex reports a fast mode only for the model a session is on; a model it
- * could not switch to borrows nothing until the session's CLI starts and reports for itself.
- */
-function probedSpeed(known: CliModelList | undefined, model: string | undefined): CliSpeedList | undefined {
-  if (known === undefined) return undefined
-  if (model === undefined || model === DEFAULT_MODEL_ID || model === known.current) return known.speed
-  return known.speeds?.[model] ?? undefined
 }
 
 /**
@@ -42,7 +38,7 @@ function probedSpeed(known: CliModelList | undefined, model: string | undefined)
  * @returns the route's view of a session's CLI settings.
  */
 export function modeRoutes({ registry, catalog }: ModeBridgeDeps): ModeRoutes {
-  const modeState = (sessionId: string, provider: string): ModeRouteState => {
+  const stateOf = (sessionId: string, provider: string): ModeRouteState => {
     const { modes, pending } = registry.modeStateFor(sessionId, provider)
     const { speed, pending: speedPending } = registry.speedStateFor(sessionId, provider)
     const known = catalog.known(provider)
@@ -63,13 +59,18 @@ export function modeRoutes({ registry, catalog }: ModeBridgeDeps): ModeRoutes {
     if (registry.isCliRoute(provider)) assertOffered(kind, list, value)
   }
   return {
-    modeState,
+    // What the composer is told is what its bolt shows until it asks again.
+    modeState: (sessionId, provider) => {
+      const state = stateOf(sessionId, provider)
+      registry.noteShownSpeed(sessionId, provider, state.speed)
+      return state
+    },
     switchMode: async (sessionId, provider, mode) => {
-      check(MODE_KIND, modeState(sessionId, provider).modes, provider, mode)
+      check(MODE_KIND, stateOf(sessionId, provider).modes, provider, mode)
       return registry.switchMode(sessionId, provider, mode)
     },
     switchSpeed: async (sessionId, provider, value) => {
-      check(SPEED_KIND, modeState(sessionId, provider).speed, provider, value)
+      check(SPEED_KIND, stateOf(sessionId, provider).speed, provider, value)
       return registry.switchSpeed(sessionId, provider, value)
     },
   }

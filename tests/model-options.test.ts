@@ -407,6 +407,39 @@ describe('readSpeedList', () => {
   it('ignores a boolean fast mode', () => {
     expect(readSpeedList([codexFast({ type: 'boolean', currentValue: true, options: undefined })])).toBeUndefined()
   })
+
+  it("reads Grok Build's fast mode, valued by the strings true and false", () => {
+    expect(readSpeedList([select({ category: 'model' }), grokFast({ currentValue: 'true' })])).toEqual({
+      configId: 'fast',
+      current: 'true',
+      options: [
+        { value: 'false', name: 'Standard' },
+        { value: 'true', name: 'Fast' },
+      ],
+    })
+  })
+
+  it('ignores an option named fast that is not a toggle with two known ends', () => {
+    const tiers = [
+      { value: 'normal', name: 'Normal' },
+      { value: 'turbo', name: 'Turbo' },
+    ]
+    expect(readSpeedList([grokFast({ options: tiers })])).toBeUndefined()
+    expect(readSpeedList([grokFast({ options: [{ value: 'true', name: 'Fast' }] })])).toBeUndefined()
+  })
+})
+
+/** Grok Build's fast tier, exactly as Grok Build 2.0.15 reports it: no category, string values. */
+const grokFast = (fields: object = {}): SessionConfigOption => ({
+  id: 'fast',
+  name: 'Speed',
+  type: 'select',
+  currentValue: 'false',
+  options: [
+    { value: 'false', name: 'Standard' },
+    { value: 'true', name: 'Fast' },
+  ],
+  ...fields,
 })
 
 describe('readModelList with a speed option', () => {

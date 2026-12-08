@@ -9,8 +9,9 @@
 import type { ReleaseNote } from './release-notes/types.ts'
 import { V1_0_0 } from './release-notes/v1.0.0.ts'
 import { V1_0_1 } from './release-notes/v1.0.1.ts'
+import { V1_0_2 } from './release-notes/v1.0.2.ts'
 
 export type { ReleaseNote, ReleaseNoteItem, ReleaseNoteSection } from './release-notes/types.ts'
 
 /** In display order: the first page is the newest release. */
-export const RELEASE_NOTES: readonly ReleaseNote[] = [V1_0_1, V1_0_0]
+export const RELEASE_NOTES: readonly ReleaseNote[] = [V1_0_2, V1_0_1, V1_0_0]

@@ -13,7 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import { FAST_MODE_ON, isCliRoute } from '../../constants.ts'
+import { isCliRoute } from '../../constants.ts'
 import type { DirectorySelection, DirectoryState } from '../choices.ts'
 import type { CliPrefs } from '../cli-prefs.ts'
 import type { LastSelections } from '../last-selections.ts'
@@ -27,6 +27,7 @@ import type { Store } from '../store.ts'
 import { hasUpdateDot } from '../update-notice.ts'
 import type { UpdateNotice, UpdateNoticeView } from '../update-notice.ts'
 import { EffortPanel } from './effort-panel.tsx'
+import { fastToggle } from './fast-toggle.ts'
 import { awaitHandBack } from './hosted-return.ts'
 import { HostedOptions, OPTIONS_SLOT, useHostedLabel, useSlotEntries } from './hosted-slots.tsx'
 import type { HostSlots } from './hosted-slots.tsx'
@@ -219,17 +220,16 @@ function Footer({ picker, props }: { readonly picker: PickerState; readonly prop
 /** The reasoning slider and the fast-mode bolt, where the model has either. */
 function Effort({ picker }: { readonly picker: PickerState }) {
   const { scale, settings, actions, locked } = picker
-  const speed = settings.reply?.speed
-  const fastOn = (settings.reply?.speedPending ?? speed?.current) === FAST_MODE_ON
-  if (scale.stops.length === 0 && speed === undefined) return null
+  const fast = fastToggle(settings.reply)
+  if (scale.stops.length === 0 && fast === undefined) return null
   return (
     <EffortPanel
       scale={scale}
-      fast={speed === undefined ? undefined : { on: fastOn, pending: settings.reply?.speedPending !== undefined }}
+      fast={fast}
       disabled={locked || settings.busy}
       onChoose={actions.chooseEffort}
       onFast={() => {
-        settings.choose('speed', fastOn ? 'off' : FAST_MODE_ON)
+        if (fast !== undefined) settings.choose('speed', fast.next)
       }}
     />
   )
@@ -268,8 +268,6 @@ function Popover(props: {
   const { picker, injected } = props
   const { models, scale, settings, actions, locked } = picker
   const [query, setQuery] = useState('')
-  const speed = settings.reply?.speed
-  const fastOn = (settings.reply?.speedPending ?? speed?.current) === FAST_MODE_ON
   return (
     <div
       ref={props.popoverRef}
@@ -283,7 +281,7 @@ function Popover(props: {
         models={models}
         state={picker.state}
         levelLabel={scale.stops[scale.index]?.label}
-        fastOn={speed !== undefined && fastOn}
+        fastOn={fastToggle(settings.reply)?.on ?? false}
         query={query}
         disabled={locked}
         onQuery={setQuery}
@@ -398,7 +396,6 @@ export function CliPicker(props: PickerInjected): ReactElement {
   const { models, scale, settings } = picker
   const modes = settings.reply?.modes
   const shownMode = modes?.options.find((option) => option.value === (settings.reply?.pending ?? modes.current))
-  const speed = settings.reply?.speed
   return (
     <span ref={rootRef} className={PICKER_CLASS}>
       <PickerTrigger
@@ -408,7 +405,7 @@ export function CliPicker(props: PickerInjected): ReactElement {
         {...triggerName(picker)}
         controls={open && picker.options.length > 0 ? menuId : undefined}
         level={scale.stops[scale.index]?.label}
-        fastOn={speed !== undefined && (settings.reply?.speedPending ?? speed.current) === FAST_MODE_ON}
+        fastOn={fastToggle(settings.reply)?.on ?? false}
         riskyMode={shownMode !== undefined && isRiskyMode(shownMode) ? shownMode.name : undefined}
         hasModes={picker.cli !== undefined && modes !== undefined && modes.options.length > 0}
         updateVersion={useUpdateDot(props.updateNotice)}

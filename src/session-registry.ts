@@ -11,7 +11,8 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import type { CliSession, PermissionAsk } from './cli-session.ts'
 import { CLI_TOOL_NAME, cliRoute, DEFAULT_MODEL_ID } from './constants.ts'
-import type { CliChoiceList, CliModeList, CliSpeedList } from './model-options.ts'
+import { probedSpeed } from './model-options.ts'
+import type { CliChoiceList, CliModeList, CliModelList, CliSpeedList } from './model-options.ts'
 import type { BackgroundTask } from './session/background-tasks.ts'
 import type { ContextUsage } from './session/context-usage.ts'
 import type { TokenUsage } from './session/token-usage.ts'
@@ -60,6 +61,8 @@ export interface SessionStart {
   readonly onModeRefused?: (mode: string) => void
   /** A fast mode picked before this session existed, for the same CLI. */
   readonly initialSpeed?: string
+  /** The fast mode the composer showed before this session existed, `null` for none. */
+  readonly shownSpeed?: CliSpeedList | null
   /** Told when the CLI would not take that fast mode, so no replacement starts on it again. */
   readonly onSpeedRefused?: (value: string) => void
 }
@@ -77,6 +80,8 @@ export interface RegistryDeps {
   onCliSelected(provider: string): void
   /** Whether a CLI is switched on; one switched off is not a provider. Every CLI is on when absent. */
   isEnabled?(provider: string): boolean
+  /** What a CLI reported about its models ahead of any session; absent, nothing is known. */
+  knownModels?(provider: string): CliModelList | undefined
   createSession(config: CliAgentConfig, sessionId: string, cwd: string, start: SessionStart): CliSession
 }
 
@@ -108,6 +113,12 @@ interface PickedValue {
   readonly value: string
 }
 
+/** The fast mode the composer was told for a session, `null` for none. */
+interface ToldSpeed {
+  readonly provider: string
+  readonly speed: CliSpeedList | null
+}
+
 /** What is known of one setting, and a pick the CLI has not confirmed. */
 interface SettingState {
   readonly list?: CliChoiceList
@@ -137,6 +148,8 @@ export class CliSessionRegistry {
   private lastReadings: ReadonlyMap<string, LastReading> = new Map()
   /** Settings picked while their session had no CLI yet, by setting and harness session. */
   private picks: Readonly<Record<Setting, ReadonlyMap<string, PickedValue>>> = { mode: new Map(), speed: new Map() }
+  /** The fast mode the mode route last told the composer, by session; see {@link noteShownSpeed}. */
+  private toldSpeeds: ReadonlyMap<string, ToldSpeed> = new Map()
 
   constructor(
     agents: readonly CliAgentConfig[],
@@ -349,6 +362,18 @@ export class CliSessionRegistry {
   }
 
   /**
+   * Remember the fast mode the mode route told the composer for a session. The composer asks
+   * again only when a turn ends, the model changes or a pick waits, not when the catalog learns
+   * more, so this, rather than what is known by the time a message is sent, is what its bolt shows.
+   * @param sessionId - the harness session.
+   * @param provider - the CLI route the composer is showing.
+   * @param speed - the fast mode told, or undefined for no bolt.
+   */
+  noteShownSpeed(sessionId: string, provider: string, speed: CliSpeedList | undefined): void {
+    this.toldSpeeds = new Map([...this.toldSpeeds, [sessionId, { provider, speed: speed ?? null }]])
+  }
+
+  /**
    * Switch a session to one of its CLI's own modes, by the id that CLI reported. A pick
    * made before the CLI started is kept and sent with its first step, and is what a
    * replacement session starts on.
@@ -410,7 +435,7 @@ export class CliSessionRegistry {
     const session = this.deps.createSession(config, sessionId, cwd, {
       sentMessageIds: current?.session.sentMessageIds ?? NO_MESSAGES,
       after: this.stopping.get(sessionId) ?? Promise.resolve(),
-      ...this.startSettings(sessionId, provider),
+      ...this.startSettings(sessionId, provider, current?.provider === provider ? current.session : undefined),
     })
     this.sessions = new Map([...this.sessions, [sessionId, { provider, session }]])
     // Another CLI holds a different conversation, so the old figures say nothing about it.
@@ -442,6 +467,7 @@ export class CliSessionRegistry {
   disposeSession(sessionId: string): void {
     this.turnMessages = without(this.turnMessages, sessionId)
     this.picks = { mode: without(this.picks.mode, sessionId), speed: without(this.picks.speed, sessionId) }
+    this.toldSpeeds = without(this.toldSpeeds, sessionId)
     this.stopSession(sessionId)
     this.lastReadings = without(this.lastReadings, sessionId)
   }
@@ -519,15 +545,42 @@ export class CliSessionRegistry {
   private startSettings(
     sessionId: string,
     provider: string,
-  ): Pick<SessionStart, 'initialMode' | 'onModeRefused' | 'initialSpeed' | 'onSpeedRefused'> {
+    replaced: CliSession | undefined,
+  ): Pick<SessionStart, 'initialMode' | 'onModeRefused' | 'initialSpeed' | 'shownSpeed' | 'onSpeedRefused'> {
     const mode = this.pickFor('mode', sessionId, provider)
-    const speed = this.pickFor('speed', sessionId, provider)
     return {
       ...(mode === undefined ? {} : { initialMode: mode }),
-      ...(speed === undefined ? {} : { initialSpeed: speed }),
+      ...this.speedStart(sessionId, provider, replaced),
       onModeRefused: (value) => this.forgetPick('mode', sessionId, value),
       onSpeedRefused: (value) => this.forgetPick('speed', sessionId, value),
     }
+  }
+
+  /**
+   * The fast mode a new session starts from: what the composer showed, and a pick the CLI has
+   * not confirmed. In place of a dead session on this route, that session's pick is the one: the
+   * pick stored here can be older than its state, as Grok Build turns fast mode off by itself
+   * when it moves to a Claude model.
+   */
+  private speedStart(
+    sessionId: string,
+    provider: string,
+    replaced: CliSession | undefined,
+  ): Pick<SessionStart, 'initialSpeed' | 'shownSpeed'> {
+    const told = this.toldSpeeds.get(sessionId)
+    const shown = told?.provider === provider ? told.speed : this.untoldSpeed(sessionId, provider, replaced)
+    const pending = replaced === undefined ? this.pickFor('speed', sessionId, provider) : replaced.pendingSpeed
+    return { shownSpeed: shown, ...(pending === undefined ? {} : { initialSpeed: pending }) }
+  }
+
+  /**
+   * What the mode route would show, for a session whose composer never asked, as when it is
+   * driven without the plugin's picker: a dead session's own state, or the probe's for the
+   * selected model.
+   */
+  private untoldSpeed(sessionId: string, provider: string, replaced: CliSession | undefined): CliSpeedList | null {
+    if (replaced !== undefined) return replaced.speed ?? null
+    return probedSpeed(this.deps.knownModels?.(provider), this.selectedModel(sessionId)) ?? null
   }
 
   /** Drop a refused pick, unless the user has picked another since. */

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
-import type { CliModelList } from '../src/model-options.ts'
+import type { CliSessionOptions } from '../src/cli-session.ts'
+import type { CliModelList, CliSpeedList } from '../src/model-options.ts'
 import { collect, finishOf, setupWith, textOf, user } from './fixtures/cli-session-helpers.ts'
 
 const modelOption = (current = 'gpt-fast'): SessionConfigOption => ({
@@ -135,5 +136,150 @@ describe('CliSession fast mode', () => {
     expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: 'model', value: 'gpt-slow' }])
     expect(onSpeedRefused).toHaveBeenCalledWith('on')
     expect(session.pendingSpeed).toBeUndefined()
+  })
+})
+
+/** As Grok Build 2.0.15 reports its fast tier: no category, and the values are strings. */
+const grokFast = (current: string): SessionConfigOption => ({
+  id: 'fast',
+  name: 'Speed',
+  type: 'select',
+  currentValue: current,
+  options: [
+    { value: 'false', name: 'Standard' },
+    { value: 'true', name: 'Fast' },
+  ],
+})
+
+const grokSpeed = (current: string): CliSpeedList => ({
+  configId: 'fast',
+  current,
+  options: [
+    { value: 'false', name: 'Standard' },
+    { value: 'true', name: 'Fast' },
+  ],
+})
+
+/**
+ * What the probe learned: the CLI starts on `gpt-fast` with fast mode on, as a Grok Build
+ * default of `gpt-fast[fast=true]` does, and its walk saw `gpt-slow` with fast mode off.
+ */
+const grokKnown: CliModelList = {
+  configId: 'model',
+  current: 'gpt-fast',
+  options: [
+    { value: 'gpt-fast', name: 'GPT Fast' },
+    { value: 'gpt-slow', name: 'GPT Slow' },
+  ],
+  speed: grokSpeed('true'),
+  speeds: { 'gpt-fast': grokSpeed('true'), 'gpt-slow': grokSpeed('false') },
+}
+
+/** Grok Build keeps fast mode on across a switch between models that both have it. */
+const carryingSwitch =
+  (fast: string) =>
+  (value: string): Promise<SessionConfigOption[]> =>
+    Promise.resolve(
+      value === 'gpt-slow' ? [modelOption('gpt-slow'), grokFast(fast)] : [modelOption('gpt-slow'), grokFast(value)],
+    )
+
+/** A session the registry started, having shown `shown` for the selected model `gpt-slow`. */
+const shownWith = (shown: CliSpeedList | null, extra: Partial<CliSessionOptions> = {}) =>
+  setupWith({ knownModels: () => grokKnown, shownSpeed: shown, ...extra }, end, end)
+
+const toSlow = { messages: [user('1', 'hi')], model: 'gpt-slow' }
+
+describe("CliSession with Grok Build's fast mode", () => {
+  it('switches a running CLI by the values it reported', async () => {
+    const { fake, session } = setupWith({}, end)
+    fake.configOptions = [modelOption(), grokFast('false')]
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    fake.setConfigResult = [modelOption(), grokFast('true')]
+    await expect(session.switchSpeed('true')).resolves.toMatchObject({ current: 'true' })
+    expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: 'fast', value: 'true' }])
+  })
+
+  it('words a refused pick of true as turning fast mode on', async () => {
+    const { fake, session } = setupWith({ knownModels: () => grokKnown, initialSpeed: 'true' }, end)
+    fake.configOptions = [modelOption(), grokFast('false')]
+    fake.setConfigError = new Error('tier unavailable')
+    const chunks = await collect(session.stream({ messages: [user('1', 'hi')] }))
+    expect(textOf(chunks)).toContain('OpenCode 无法开启快速模式：tier unavailable')
+    expect(textOf(chunks)).toContain('快速模式关闭')
+  })
+
+  // Starting can take seconds; the bolt must not jump to the default model's value meanwhile.
+  it('shows what the composer showed until the CLI reports', () => {
+    const { session } = shownWith(grokSpeed('false'))
+    expect(session.speed?.current).toBe('false')
+    expect(shownWith(null).session.speed).toBeUndefined()
+  })
+
+  // The composer showed fast mode off for the selected model; switching to it carried it on.
+  it('sends the fast mode shown before the CLI started when the switch carried another', async () => {
+    const { fake, session } = shownWith(grokSpeed('false'))
+    fake.configOptions = [modelOption(), grokFast('true')]
+    fake.setConfigAnswer = carryingSwitch('true')
+    const chunks = await collect(session.stream(toSlow))
+    expect(fake.setConfigCalls).toEqual([
+      { sessionId: 'acp-1', configId: 'model', value: 'gpt-slow' },
+      { sessionId: 'acp-1', configId: 'fast', value: 'false' },
+    ])
+    expect(session.speed?.current).toBe('false')
+    expect(textOf(chunks)).not.toContain('快速模式')
+  })
+
+  it('leaves the CLI alone when it comes up on what was shown', async () => {
+    const { fake, session } = shownWith(grokSpeed('true'))
+    fake.configOptions = [modelOption(), grokFast('true')]
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    expect(fake.setConfigCalls).toEqual([])
+  })
+
+  // Fast mode uses more, so it must never run while nothing on screen said it was on.
+  it('turns fast mode off when the composer showed no bolt', async () => {
+    const { fake, session } = shownWith(null)
+    fake.configOptions = [modelOption(), grokFast('true')]
+    fake.setConfigAnswer = carryingSwitch('true')
+    await collect(session.stream(toSlow))
+    expect(fake.setConfigCalls.at(-1)).toEqual({ sessionId: 'acp-1', configId: 'fast', value: 'false' })
+  })
+
+  it('sends a pick made before the CLI started rather than what was shown', async () => {
+    const { fake, session } = shownWith(grokSpeed('false'), { initialSpeed: 'true' })
+    fake.configOptions = [modelOption(), grokFast('true')]
+    fake.setConfigAnswer = carryingSwitch('false')
+    await collect(session.stream(toSlow))
+    expect(fake.setConfigCalls.at(-1)).toEqual({ sessionId: 'acp-1', configId: 'fast', value: 'true' })
+  })
+
+  // Once the CLI runs, the composer shows what it reports, so only the first message has a
+  // shown value to keep.
+  it('follows the CLI after the first message', async () => {
+    const { fake, session } = shownWith(grokSpeed('true'))
+    fake.configOptions = [modelOption(), grokFast('true')]
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    fake.setConfigAnswer = carryingSwitch('true')
+    await collect(session.stream({ messages: [user('1', 'hi'), user('2', 'again')], model: 'gpt-slow' }))
+    expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: 'model', value: 'gpt-slow' }])
+    expect(session.speed?.current).toBe('true')
+  })
+
+  it('says nothing when the model shown with fast mode off turns out to have none', async () => {
+    const { fake, session } = shownWith(grokSpeed('false'))
+    fake.configOptions = [modelOption(), grokFast('true')]
+    fake.setConfigResult = [modelOption('gpt-slow')]
+    const chunks = await collect(session.stream(toSlow))
+    expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: 'model', value: 'gpt-slow' }])
+    expect(textOf(chunks)).not.toContain('快速模式')
+  })
+
+  // The bolt showed on, so the user hears that this message ran at normal speed.
+  it('says so when the model shown with fast mode on turns out to have none', async () => {
+    const { fake, session } = shownWith(grokSpeed('true'))
+    fake.configOptions = [modelOption(), grokFast('true')]
+    fake.setConfigResult = [modelOption('gpt-slow')]
+    const chunks = await collect(session.stream(toSlow))
+    expect(textOf(chunks)).toContain('OpenCode 无法开启快速模式：当前模型不支持快速模式。这条消息按普通速度发送。')
   })
 })

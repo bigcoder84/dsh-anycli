@@ -1,18 +1,18 @@
 /**
- * Codex's fast mode on one CLI session, and the value the user picked. It belongs to the
- * active model: codex-acp reports it only while that model has a fast tier, and drops it
- * from a full report once the model has none.
+ * A CLI's fast mode on one CLI session, and the value the user picked. It belongs to the
+ * active model: Codex and Grok Build report it only while that model has a fast tier, and
+ * drop it from a full report once the model has none.
  * @module dsh-anycli/session/speed-state
  */
 
-import { FAST_MODE_OFF, FAST_MODE_ON } from '../constants.ts'
+import { fastModeEnds, isFastModeOn } from '../constants.ts'
 import { readModelList, readSpeedList } from '../model-options.ts'
 import type { CliSpeedList } from '../model-options.ts'
 import { ChoiceState } from './choice-state.ts'
 import type { ChoiceKind, ChoiceRefusal } from './choice-state.ts'
 import type { ConfigOptions, ModelTarget } from './model-state.ts'
 
-const turned = (value: string): string => (value === FAST_MODE_ON ? '开启' : '关闭')
+const turned = (value: string): string => (isFastModeOn(value) ? '开启' : '关闭')
 const NO_FAST_TIER = '当前模型不支持快速模式'
 
 /**
@@ -32,8 +32,15 @@ export const SPEED_KIND: ChoiceKind = {
   },
 }
 
+/** The value that turns a fast mode off, as the CLI spells it. */
+const offOf = (list: CliSpeedList | undefined): string | undefined =>
+  list === undefined ? undefined : fastModeEnds(list.options.map((option) => option.value))?.off
+
 /** The fast-mode side of one CLI session. */
 export class SpeedState extends ChoiceState {
+  /** Whether the user picked a value for this session, before it started or since. */
+  private picked: boolean
+
   /**
    * @param known - what the CLI reported ahead of any session, which a probe reads.
    * @param report - passes on the options the CLI answers a change with.
@@ -45,6 +52,27 @@ export class SpeedState extends ChoiceState {
     initial?: string,
   ) {
     super(SPEED_KIND, known, report, initial)
+    this.picked = initial !== undefined
+  }
+
+  override choose(value: string): void {
+    super.choose(value)
+    this.picked = true
+  }
+
+  /**
+   * Make the first message run with the fast mode the composer showed before this session
+   * existed, unless the user picked one. The CLI may have come up on another: Grok Build
+   * carries its fast mode across a model switch, so a session it starts with fast mode on runs
+   * the selected model fast while the bolt showed it off. Called once the model is switched,
+   * so the CLI's report is for the model the message runs on. No bolt counts as off: fast mode,
+   * which uses more, must never run unseen.
+   * @param shown - what the bolt showed, or undefined when it showed none.
+   */
+  keepShown(shown: CliSpeedList | undefined): void {
+    if (this.picked) return
+    const value = shown?.current ?? offOf(this.current())
+    if (value !== undefined) this.hold(value)
   }
 
   /**
@@ -59,7 +87,7 @@ export class SpeedState extends ChoiceState {
   override async settle(where: ModelTarget, signal: AbortSignal | undefined): Promise<ChoiceRefusal | undefined> {
     if (this.current() !== undefined) return super.settle(where, signal)
     const value = this.dropPick()
-    if (value === undefined || value === FAST_MODE_OFF) return undefined
+    if (value === undefined || !isFastModeOn(value)) return undefined
     const refused = SPEED_KIND.words.refused(where.label, value)
     return { value, notice: `（${refused}：${NO_FAST_TIER}。这条消息按普通速度发送。）\n\n` }
   }
