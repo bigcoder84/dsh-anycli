@@ -12,8 +12,6 @@ import { Service } from '@deepseek-ai/cordis'
 import type z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
-import { LlmError } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-tools'
@@ -22,6 +20,8 @@ import type {} from '@deepseek-ai/dsh-user-questions'
 import { CliBridgeAdapter } from './adapter.ts'
 import { registerBackgroundRoutes } from './background-route.ts'
 import { CliSwitchBridge } from './cli-switch-bridge.ts'
+import { createCliSetup, registerCliSetupRoute } from './cli-setup/index.ts'
+import type { CliSetup } from './cli-setup/index.ts'
 import { readHomeFile } from './home-file.ts'
 import type { HomeFile } from './home-file.ts'
 import { registerCliSwitchRoute } from './cli-switch-routes.ts'
@@ -34,7 +34,7 @@ import { wakeHost } from './host-wake.ts'
 import { CliSession } from './cli-session.ts'
 import { createCliTool } from './cli-tool.ts'
 import { followCompactCommand } from './compact-command.ts'
-import { cliRoute, isCliRoute } from './constants.ts'
+import { cliRoute } from './constants.ts'
 import { ModelCacheFile } from './model-cache.ts'
 import { CliModelCatalog } from './model-catalog.ts'
 import type { CliModelList } from './model-options.ts'
@@ -42,6 +42,7 @@ import { modeRoutes } from './mode-bridge.ts'
 import { registerModeRoute } from './mode-routes.ts'
 import type { ImageRef } from './prompt-images.ts'
 import { probeModels } from './model-probe.ts'
+import { auxiliaryStream } from './review-route.ts'
 import { npxCacheDir, startFromNpxCache } from './npx-cache.ts'
 import { registerCommitMessageRoute } from './commit/commit-route.ts'
 import type { CommitRouteDeps } from './commit/commit-route.ts'
@@ -93,18 +94,6 @@ const COMMIT_SETTINGS_FILE = 'commit-message.json'
 const USAGE_SETTINGS_FILE = 'provider-usage.json'
 const MODEL_PROBE_DIR = 'model-probe'
 
-const REVIEW_ROUTE_UNSET =
-  '「EXP 自动审查」需要一个独立的审查模型，插件不会替你挑选：请在插件配置里设置 reviewProvider（以及可选的 reviewModel），或用 /permission 改用其它访问模式。'
-const REVIEW_ROUTE_IS_CLI = '「EXP 自动审查」的 reviewProvider 不能是 CLI，请设置为 DeepSeek 等非 CLI 的模型提供方。'
-const REVIEW_MODEL_MISSING =
-  '「EXP 自动审查」读不到 reviewProvider 的模型列表，无法确定审查模型：请在插件配置里设置 reviewModel，或检查该提供方的配置。'
-
-/** A stateless provider/model pair that can serve auxiliary requests. */
-interface ReviewRoute {
-  readonly provider: string
-  readonly model: string
-}
-
 /** Service behind `ctx.cliBridge`. */
 export default class CliBridge extends Service {
   static inject = ['llm', 'agents', 'subprocess', 'tools']
@@ -114,6 +103,7 @@ export default class CliBridge extends Service {
   private readonly registry: CliSessionRegistry
   private readonly catalog: CliModelCatalog
   private readonly switches: CliSwitchBridge
+  private readonly setup: CliSetup
   /** Ends any model probe still running when this plugin goes away. */
   private readonly probes = new AbortController()
   private readonly prompts = new CliUserPrompts({
@@ -168,6 +158,7 @@ export default class CliBridge extends Service {
       defaults: () => readDefaultModel(ctx.get('agentDefaultModel')),
       firstModel: (provider) => this.firstModel(provider),
     })
+    this.setup = this.createSetup(config.agents)
     this.restoreModels(modelCache)
     this.registerRoutes()
     this.followSessions()
@@ -183,6 +174,24 @@ export default class CliBridge extends Service {
     const { text, file } = this.readHomeFile(CLI_SWITCHES_FILE)
     const providers = agents.map((agent) => cliRoute(agent.id))
     return new CliSwitches(providers, parseSwitches(text), (disabled) => file.write(formatSwitches(disabled)))
+  }
+
+  /** Downloads, installs and version checks run the way the CLIs start, on the same PATH. */
+  private createSetup(agents: readonly CliAgentConfig[]): CliSetup {
+    return createCliSetup({
+      agents,
+      spawn: (spec) => this.ctx.subprocess.spawn(spec),
+      platform: process.platform,
+      prepare: (argv, agent) =>
+        startOnWindows({ argv, env: this.loginPath.apply(agent.env) }, process.platform, process.env),
+      cwd: () => this.probeDir(),
+      npxCache: npxCacheDir(process.env, homedir(), process.platform),
+      refreshPath: (signal) => this.loginPath.load(signal),
+      prepareModels: (provider) => {
+        this.catalog.ensureListed(provider)
+      },
+      warn: (message) => this.ctx.logger.warn(message),
+    })
   }
 
   /** One of the plugin's small settings files: its text when there is one, and how to rewrite it. */
@@ -235,6 +244,10 @@ export default class CliBridge extends Service {
       child.effect(
         () => registerCliSwitchRoute(child.webServer, this.switches, child.connection, (m) => child.logger.warn(m)),
         'anycli: CLI switch route',
+      )
+      child.effect(
+        () => registerCliSetupRoute(child.webServer, this.setup, child.connection, (m) => child.logger.warn(m)),
+        'anycli: CLI setup route',
       )
       child.effect(
         () => registerCommitMessageRoute(child.webServer, this.commitRouteDeps(child), child.connection),
@@ -304,7 +317,11 @@ export default class CliBridge extends Service {
       modelsFor: (provider) => catalog.listModels(provider),
       modelName: (provider, model) => catalog.modelName(provider, model),
       reasoningFor: (provider, model) => catalog.reasoning(provider, model),
-      auxiliaryStream: (options) => this.auxiliaryStream(options),
+      auxiliaryStream: (options) =>
+        auxiliaryStream(
+          { config: () => this.config, firstModel: (p) => this.firstModel(p), stream: (o) => this.ctx.llm.stream(o) },
+          options,
+        ),
     })
   }
 
@@ -316,33 +333,6 @@ export default class CliBridge extends Service {
       this.ctx.logger.warn(`anycli: could not list models for ${provider}: ${String(error)}`)
       return undefined
     }
-  }
-
-  /**
-   * The reviewer's route, only ever the one the user configured. The review carries the
-   * conversation, so picking a provider on the user's behalf would send their code, and the
-   * bill, somewhere they never chose. A CLI route would hand the review back to this adapter.
-   */
-  private async reviewRoute(): Promise<ReviewRoute> {
-    const { reviewProvider, reviewModel } = this.config
-    if (reviewProvider === '') throw new LlmError(REVIEW_ROUTE_UNSET, 'UNSUPPORTED_OPTION')
-    if (isCliRoute(reviewProvider)) throw new LlmError(REVIEW_ROUTE_IS_CLI, 'UNSUPPORTED_OPTION')
-    const model = reviewModel === '' ? await this.firstModel(reviewProvider) : reviewModel
-    if (model === undefined) throw new LlmError(REVIEW_MODEL_MISSING, 'UNSUPPORTED_OPTION')
-    return { provider: reviewProvider, model }
-  }
-
-  /**
-   * Reviewer calls arrive stamped with the main agent's CLI route. Re-route them
-   * to a stateless provider, keeping the frozen request intact, so the review
-   * policy and history never become a `session/prompt` in the user's CLI turn. The
-   * reasoning level stays behind: it was chosen for the CLI's model, and the harness
-   * refuses a level the reviewer's model does not offer.
-   */
-  private async *auxiliaryStream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
-    const route = await this.reviewRoute()
-    const { reasoningEffort: _cliEffort, ...request } = options
-    yield* this.ctx.llm.stream({ ...request, provider: route.provider, model: route.model })
   }
 
   private followSessions(): void {
@@ -411,8 +401,7 @@ export default class CliBridge extends Service {
     const agent = this.registry.configFor(provider)
     if (agent === undefined) return undefined
     const { signal } = this.probes
-    const cwd = this.homePath(PLUGIN_HOME, MODEL_PROBE_DIR)
-    await mkdir(cwd, { recursive: true })
+    const cwd = await this.probeDir()
     try {
       return await probeModels(
         (handlers) => this.openTransport(agent, cwd, handlers),
@@ -424,6 +413,12 @@ export default class CliBridge extends Service {
       if (signal.aborted) return undefined
       throw error
     }
+  }
+
+  private async probeDir(): Promise<string> {
+    const dir = this.homePath(PLUGIN_HOME, MODEL_PROBE_DIR)
+    await mkdir(dir, { recursive: true })
+    return dir
   }
 
   /** Looked up on each read: the attachment service can come and go while the plugin runs. */

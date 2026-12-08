@@ -50,7 +50,7 @@ dsh plugin --profile web add dsh-anycli@1.0.0
 | 功能 | Claude<br>Code | Kimi<br>CLI | Codex<br>CLI | PI<br>CLI | OMP<br>CLI | Open<br>Code | Grok<br>Build |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | 真实账号验证 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 尚未验证 |
-| 免安装（`npx` 自动拉取） | ✅ | ✅ | ✅ | ✅ | 先装 `omp` | 先装 `opencode` | 先装 `grok` |
+| 免安装（`npx` 自动拉取） | ✅ | ✅ | ✅ | 还要装 `pi` | 先装 `omp` | 先装 `opencode` | 先装 `grok` |
 | 会话中途换模型<br><sub>输入框右侧的模型选择器</sub> | ✅ | 尚未验证 | ✅ | ✅ | ✅ | ✅ | 尚未验证 |
 | 快速模式<br><sub>模型选择器里思考深度左边的闪电</sub> | — | — | 尚未验证 | — | — | — | 尚未验证 |
 | 运行中插话<br><sub>DSH 里点「插话」发出的消息</sub> | 协议层已验证 | 尚未验证 | 协议层已验证 | 尚未验证 | 尚未验证 | 尚未验证 | 尚未验证 |
@@ -224,6 +224,8 @@ Claude Code 和 Codex CLI 派出的子代理，在对话里都只占一张卡片
 
 DSH 设置里的「AnyCLI 设置」可以调整模型选择器里 CLI 的顺序和开关，插件加的每项界面交互也能单独关掉，恢复 DSH 原样。
 
+「CLI 列表」页签里拖动左边的手柄调整提供方顺序（也可以选中手柄按 ↑ ↓）。每个 CLI 名字后面写着它准备好没有：没下载的点「下载」，插件把它要的东西都装好，下完显示「已就绪」，之后在模型选择器里点它不用再等下载。
+
 <details>
 <summary>细节</summary>
 
@@ -237,6 +239,14 @@ DSH 设置里的「AnyCLI 设置」可以调整模型选择器里 CLI 的顺序�
 - 有新版本时，标题旁的版本号会变成新版本的链接，模型弹窗底部也会提示，按钮上出现小圆点：「去更新」打开 DSH「插件」页里 dsh-anycli 的详情页，在那里点「更新」（DSH 打不开插件页时改为提示去左侧栏「插件」更新），「稍后」跳过这个版本。新版本以 GitHub 上最新的 Release 为准；插件启动时查一次，之后每 2 小时加 0～15 分钟随机偏移再查。
 - CodeBuddy CLI 尚未用真实账号验证，默认关闭，需要时在这里打开。
 - CLI 列表来自插件配置里的全部 CLI，开着关着都会列出；DeepSeek 这一行来自打开过的会话，第一次使用前先打开任一会话。
+- 「下载」按 CLI 的不同做不同的事，按钮只有一个：
+  - 用 `npx` 启动的（Claude Code、Kimi、Codex、PI）下载写死版本的 ACP 包，只运行 `npx -y -p <包名@版本> node -e ""`，把包放进 npx 自己的缓存，不启动 CLI；之后插件直接从这份缓存启动它。
+  - 自带 ACP 的（OMP、OpenCode、CodeBuddy、Grok Build）用官方安装命令安装 CLI 本身，比如 Grok Build 运行 `curl -fsSL https://x.ai/cli/install.sh | bash`。装完插件会重新读一次登录 shell 的 PATH 再检测；还找不到时会提示重启 DSH。
+  - PI 的适配器不带 PI 本体，所以下载时先装 `pi`（`npm install -g @earendil-works/pi-coding-agent`），再下载适配器。
+  - 下完会在后台读一次模型列表，模型选择器里点它就直接有模型。登录仍要自己在终端完成。
+- 每次打开这个页签会对上面这些程序跑一次 `--version`，检测装没装、版本对不对（Grok Build 的版本号里要有 `[unified]`，否则是改名前的旧版，显示「版本不对，需要重新下载」）。不启动任何 CLI 会话，也不下载东西。
+- 下载或安装最长等 15 分钟，过程中可以取消；失败时状态里写一行原因，鼠标移上去能看到完整输出。公司网络连不上 x.ai 这类地址时，安装会失败，需要先配好代理。Windows 上不运行安装脚本，请按各 CLI 的官方说明手动安装。
+- 下载方式写在各 CLI 配置的 `install` 字段里，见[接入其他 CLI](#接入其他-cli)。
 
 </details>
 
@@ -301,6 +311,19 @@ OpenCode（项目的 `opencode.json`）：
       - { id: codebuddy, name: CodeBuddy CLI, command: codebuddy, args: [--acp] }
       - { id: grok, name: Grok Build, command: grok, args: [agent, stdio] }
       - { id: my-cli, name: My CLI, command: my-cli, args: [acp] }
+```
+
+想让「CLI 列表」的下载按钮也能装好你的 CLI，给它加 `install`（都可省略）：
+
+```yaml
+      - id: my-cli
+        name: My CLI
+        command: my-cli
+        args: [acp]
+        install:
+          command: curl -fsSL https://example.com/install.sh | sh   # 安装命令，在 sh 里运行
+          check: my-cli          # 要在 PATH 里找到的程序；不填就是 command，npx 的 CLI 不填就不检查
+          version: '\d+\.\d+'   # `<check> --version` 的输出必须匹配的正则，不填不检查版本
 ```
 
 > [!TIP]

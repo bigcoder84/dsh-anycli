@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /// <reference lib="dom" />
 
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCliPrefs } from '../../src/client/cli-prefs.ts'
@@ -71,31 +71,66 @@ describe('CliPrefsSection', () => {
     expect(screen.queryByRole('list')).toBeNull()
   })
 
-  it('lists providers with their marks, disabling moves past either end', async () => {
+  it('lists providers with their marks and a handle to drag each by', async () => {
     await renderLoaded()
     expect(rowNames()).toEqual(['DeepSeek', 'Claude Code', 'Codex CLI'])
-    const [first, , last] = screen.getAllByRole('listitem')
+    const [first] = screen.getAllByRole('listitem')
     expect(first?.querySelector('svg')).not.toBeNull()
-    expect(within(first ?? document.body).getByRole('button', { name: '上移 DeepSeek' })).toHaveProperty(
-      'disabled',
-      true,
-    )
-    expect(within(last ?? document.body).getByRole('button', { name: '下移 Codex CLI' })).toHaveProperty(
-      'disabled',
-      true,
-    )
+    expect(first?.getAttribute('draggable')).toBe('true')
+    expect(within(first ?? document.body).getByRole('button', { name: '调整 DeepSeek 的顺序' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /上移|下移/ })).toBeNull()
     expect(CLI_PREFS_STYLES).toContain('.dsh-anycli-cli-prefs')
     expect(screen.getByText(/关闭的 CLI 不再作为提供方出现/)).toBeDefined()
     expect(screen.getByText('更多 CLI 适配中…')).toBeDefined()
   })
 
-  it('reorders providers with the arrow buttons', async () => {
+  it('reorders providers with the arrow keys on a handle, stopping at either end', async () => {
     const { prefs } = await renderLoaded()
-    await userEvent.click(screen.getByRole('button', { name: '上移 Codex CLI' }))
+    const user = userEvent.setup()
+    screen.getByRole('button', { name: '调整 Codex CLI 的顺序' }).focus()
+    await user.keyboard('{ArrowUp}')
     expect(rowNames()).toEqual(['DeepSeek', 'Codex CLI', 'Claude Code'])
-    await userEvent.click(screen.getByRole('button', { name: '下移 DeepSeek' }))
+    screen.getByRole('button', { name: '调整 DeepSeek 的顺序' }).focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+    expect(rowNames()).toEqual(['Codex CLI', 'Claude Code', 'DeepSeek'])
+    expect(prefs.getSnapshot().order).toEqual(['cli-codex', 'cli-claude', 'deepseek-official'])
+  })
+
+  // jsdom lays nothing out and has no DragEvent, so each row is given a box and each event a
+  // pointer at 0: that lands in a row's top half when the row starts below 0, else its bottom half.
+  it('reorders providers by dragging a row above or below another', async () => {
+    await renderLoaded()
+    const dataTransfer = { setData: vi.fn(), effectAllowed: 'none' }
+    const row = (name: string) => screen.getByRole('listitem', { name })
+    const placeAt = (name: string, top: number) => {
+      vi.spyOn(row(name), 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: top, width: 100, height: 20 }),
+      )
+    }
+    const at = (kind: 'dragOver' | 'drop', name: string) => {
+      const event = createEvent[kind](row(name), { dataTransfer })
+      Object.defineProperty(event, 'clientY', { value: 0 })
+      fireEvent(row(name), event)
+    }
+    placeAt('DeepSeek', 10)
+    fireEvent.dragStart(row('Codex CLI'), { dataTransfer })
+    expect(row('Codex CLI').getAttribute('data-drag')).toBe('dragging')
+    at('dragOver', 'DeepSeek')
+    expect(row('DeepSeek').getAttribute('data-drag')).toBe('before')
+    at('drop', 'DeepSeek')
     expect(rowNames()).toEqual(['Codex CLI', 'DeepSeek', 'Claude Code'])
-    expect(prefs.getSnapshot().order).toEqual(['cli-codex', 'deepseek-official', 'cli-claude'])
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', 'cli-codex')
+    placeAt('Claude Code', -100)
+    fireEvent.dragStart(row('Codex CLI'), { dataTransfer })
+    at('dragOver', 'Claude Code')
+    expect(row('Claude Code').getAttribute('data-drag')).toBe('after')
+    at('drop', 'Claude Code')
+    expect(rowNames()).toEqual(['DeepSeek', 'Claude Code', 'Codex CLI'])
+    // A drag let go outside the list moves nothing and leaves no marks.
+    fireEvent.dragStart(row('DeepSeek'), { dataTransfer })
+    fireEvent.dragEnd(row('DeepSeek'))
+    expect(rowNames()).toEqual(['DeepSeek', 'Claude Code', 'Codex CLI'])
+    expect(row('DeepSeek').getAttribute('data-drag')).toBeNull()
   })
 
   // A CLI switched off is no provider, so the switcher stops listing it; settings must not.

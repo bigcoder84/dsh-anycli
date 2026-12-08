@@ -23,19 +23,31 @@
             name: PI CLI
             command: npx
             args: [-y, 'pi-acp@0.0.34']
+            install:
+              command: npm install -g @earendil-works/pi-coding-agent
+              check: pi
           - id: omp
             name: OMP CLI
             command: omp
             args: [acp]
+            install:
+              command: curl -fsSL https://omp.sh/install | sh
           - id: opencode
             name: OpenCode
             command: opencode
             args: [acp]
+            install:
+              command: curl -fsSL https://opencode.ai/v2/install | bash
           - id: codebuddy
             name: CodeBuddy CLI
             command: codebuddy
             args: [--acp]
+            install:
+              command: npm install -g @tencent-ai/codebuddy-code
           - id: grok
             name: Grok Build
             command: grok
             args: [agent, stdio]
+            install:
+              command: curl -fsSL https://x.ai/cli/install.sh | bash
+              version: '\[unified\]'

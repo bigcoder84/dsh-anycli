@@ -6,6 +6,7 @@
  */
 
 import type { CliPrefs } from './cli-prefs.ts'
+import type { CliSetupStore } from './cli-setup.ts'
 import type { CliSwitches } from './cli-switches.ts'
 import type { CommitSettingsApi } from './commit-settings-api.ts'
 import { whileEnabled } from './feature-settings.ts'
@@ -43,6 +44,8 @@ interface Disposable {
 export interface SettingsPages {
   readonly cliPrefs: CliPrefs
   readonly cliSwitches: CliSwitches
+  /** The CLIs' download state the CLI list shows; absent leaves it out. */
+  readonly cliSetup?: CliSetupStore | undefined
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
 }
@@ -62,11 +65,11 @@ function isDisposable(value: unknown): value is Disposable {
  * plugin; the dialog owns the chrome, scrolling and title, and the section renders only content.
  * @param ctx - the plugin's client context.
  * @param settings - the feature settings the page edits.
- * @param pages - what the other tabs edit: the CLI switcher order, the CLI switches, the
- *   AI commit message settings and the quota rings.
+ * @param pages - what the other tabs edit: the CLI switcher order, the CLI switches and
+ *   downloads, the AI commit message settings and the quota rings.
  */
 export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSettings, pages: SettingsPages): void {
-  const { cliPrefs, cliSwitches, commitSettings, usage } = pages
+  const { cliPrefs, cliSwitches, cliSetup, commitSettings, usage } = pages
   ctx.slots.inject('settings.section', () =>
     ctx.slots.register(
       {
@@ -74,7 +77,7 @@ export function registerSettingsPage(ctx: SettingsContext, settings: FeatureSett
         id: SETTINGS_SECTION_ID,
         order: SETTINGS_ORDER,
         label: SETTINGS_TITLE,
-        inject: () => ({ settings, cliPrefs, cliSwitches, commitSettings, usage }),
+        inject: () => ({ settings, cliPrefs, cliSwitches, cliSetup, commitSettings, usage }),
       },
       SettingsPage,
     ),

@@ -42,10 +42,11 @@ export interface CliPrefs extends Store<CliPrefsSnapshot> {
   /** Record the providers a switcher was given, forgetting those it no longer offers. */
   remember(choices: readonly CliChoice[]): void
   /**
-   * Move a provider one place up (-1) or down (1).
+   * Move a provider to another place in the list, as dragging it there or an arrow key does.
+   * @param to - its index once moved, counted in `listed`.
    * @param listed - the ids as the settings page lists them, which the new order is made from.
    */
-  move(id: string, delta: -1 | 1, listed: readonly string[]): void
+  moveTo(id: string, to: number, listed: readonly string[]): void
 }
 
 export const CLI_PREFS_STORAGE_KEY = 'dsh-anycli.cli-prefs'
@@ -154,13 +155,12 @@ function rememberChoices(prefs: CliPrefsSnapshot, seen: readonly CliChoice[]): C
   return { ...prefs, known: [...renamed, ...added] }
 }
 
-function moveChoice(prefs: CliPrefsSnapshot, id: string, delta: -1 | 1, ids: readonly string[]): CliPrefsSnapshot {
+function moveChoice(prefs: CliPrefsSnapshot, id: string, to: number, ids: readonly string[]): CliPrefsSnapshot {
   // Moving writes out the whole list, so later additions land after what the user arranged.
   const from = ids.indexOf(id)
-  const to = from + delta
-  if (from === -1 || to < 0 || to >= ids.length) return prefs
-  const other = ids[to] ?? id
-  return { ...prefs, order: ids.map((candidate, index) => (index === from ? other : index === to ? id : candidate)) }
+  if (from === -1 || to === from || to < 0 || to >= ids.length) return prefs
+  const rest = ids.filter((candidate) => candidate !== id)
+  return { ...prefs, order: [...rest.slice(0, to), id, ...rest.slice(to)] }
 }
 
 function readPrefs(storage: CliPrefsStorage): CliPrefsSnapshot {
@@ -200,8 +200,8 @@ export function createCliPrefs(storage: CliPrefsStorage): CliPrefs {
     remember: (seen) => {
       update(rememberChoices(prefs, seen))
     },
-    move: (id, delta, listed) => {
-      update(moveChoice(prefs, id, delta, listed))
+    moveTo: (id, to, listed) => {
+      update(moveChoice(prefs, id, to, listed))
     },
   }
 }

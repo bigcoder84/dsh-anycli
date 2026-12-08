@@ -12,6 +12,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { IconSlidersTwoOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CliPrefs } from './cli-prefs.ts'
+import type { CliSetupStore } from './cli-setup.ts'
 import type { CliSwitches } from './cli-switches.ts'
 import { CLI_PREFS_STYLES, CliPrefsSection } from './cli-prefs-section.tsx'
 import type { CommitSettingsApi } from './commit-settings-api.ts'
@@ -66,6 +67,7 @@ function optionalTab<T>(
  * @param props.settings - the feature settings the switches read and write.
  * @param props.cliPrefs - the CLI switcher order the CLI list reads and writes.
  * @param props.cliSwitches - the plugin's CLI switches the CLI list reads and writes.
+ * @param props.cliSetup - the CLIs' download state the CLI list shows; absent leaves it out.
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
  * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
  * @returns the settings page.
@@ -74,17 +76,23 @@ export function SettingsPage({
   settings,
   cliPrefs,
   cliSwitches,
+  cliSetup,
   commitSettings,
   usage,
 }: {
   readonly settings: FeatureSettings
   readonly cliPrefs: CliPrefs
   readonly cliSwitches: CliSwitches
+  readonly cliSetup?: CliSetupStore | undefined
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
 }): ReactElement {
   const tabs: readonly SettingsTab[] = [
-    { id: 'cli', label: CLI_TAB_LABEL, render: () => <CliPrefsSection prefs={cliPrefs} switches={cliSwitches} /> },
+    {
+      id: 'cli',
+      label: CLI_TAB_LABEL,
+      render: () => <CliPrefsSection prefs={cliPrefs} switches={cliSwitches} setup={cliSetup} />,
+    },
     ...optionalTab(commitSettings, 'commit', COMMIT_TAB_LABEL, (api) => <CommitSettingsSection api={api} />),
     ...optionalTab(usage, 'usage', USAGE_TAB_LABEL, (store) => <UsageSettingsSection store={store} />),
     { id: 'features', label: FEATURES_TAB_LABEL, render: () => <FeaturesSection settings={settings} /> },

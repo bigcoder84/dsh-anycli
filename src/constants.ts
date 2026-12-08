@@ -77,6 +77,12 @@ export const FAST_MODE_OFF = 'off'
  */
 export const CLI_SWITCH_ROUTE = '/dsh-anycli/clis'
 
+/**
+ * The route the settings page's CLI list posts to for getting CLIs ready: it reports whether
+ * each one is ready, and starts or stops its download.
+ */
+export const CLI_SETUP_ROUTE = '/dsh-anycli/cli-setup'
+
 /** The route the composer's context meter reads: how full a CLI session says its context is. */
 export const CONTEXT_ROUTE = '/dsh-anycli/context'
 

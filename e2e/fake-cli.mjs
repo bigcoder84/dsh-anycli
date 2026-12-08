@@ -644,7 +644,7 @@ await scenario('settings: the CLI list orders the picker tabs and hides what is 
   await openSettings()
   const before = await rows()
   const lastName = before.at(-1)
-  await page.getByRole('button', { name: `上移 ${lastName}` }).click()
+  await page.getByRole('button', { name: `调整 ${lastName} 的顺序` }).press('ArrowUp')
   await missingSwitch.click()
   const arranged = await rows()
   if (arranged.at(-2) !== lastName) throw new Error(`rows after moving: ${arranged.join()}`)
@@ -664,7 +664,7 @@ await scenario('settings: the CLI list orders the picker tabs and hides what is 
     await page.keyboard.press('Escape')
     await openSettings()
     await missingSwitch.click()
-    await page.getByRole('button', { name: `下移 ${lastName}` }).click()
+    await page.getByRole('button', { name: `调整 ${lastName} 的顺序` }).press('ArrowDown')
     restored = await rows()
     // Closed even when the check above failed, so the next scenario is not stuck behind the dialog.
     await closeSettings()

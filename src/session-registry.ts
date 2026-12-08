@@ -31,6 +31,22 @@ export interface CliAgentConfig {
   args: string[]
   /** Added to the scrubbed environment; the place for this CLI's own credentials. */
   env: Record<string, string>
+  /** How the settings page's download button gets the CLI onto this machine; absent knows none. */
+  install?: CliInstallConfig
+}
+
+/**
+ * Data, not code, so a CLI someone configures themselves can be downloaded the same way: the
+ * plugin never branches on which CLI it is. A pinned `npx` package needs none of it; this is for
+ * the program a CLI is, or one its adapter starts.
+ */
+export interface CliInstallConfig {
+  /** Shell command that installs the program; empty when there is nothing to install. */
+  command: string
+  /** The program that must be on the PATH; empty means the CLI's own command, unless that is npx. */
+  check: string
+  /** Pattern the program's `--version` output must match; empty takes any version. */
+  version: string
 }
 
 /** What a new CLI session inherits from the one it replaces. */

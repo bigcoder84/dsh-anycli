@@ -74,6 +74,7 @@ describe('CliBridge mode route', () => {
         '/dsh-anycli/git',
         '/dsh-anycli/modes',
         '/dsh-anycli/clis',
+        '/dsh-anycli/cli-setup',
         '/dsh-anycli/commit-message',
         '/dsh-anycli/context',
         '/dsh-anycli/background',

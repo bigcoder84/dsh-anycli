@@ -19,6 +19,8 @@
 import { registerAddToChat } from './add-to-chat.tsx'
 import type { AddToChatContext } from './add-to-chat.tsx'
 import { createCliPrefs } from './cli-prefs.ts'
+import { createCliSetupApi } from './cli-setup-api.ts'
+import { createCliSetup } from './cli-setup.ts'
 import { createCliSwitchApi } from './cli-switch-api.ts'
 import { createCliSwitches } from './cli-switches.ts'
 import { createCommitSettingsApi } from './commit-settings-api.ts'
@@ -316,6 +318,8 @@ export function apply(ctx: ClientContext): void {
   registerSettingsPage(ctx, settings, {
     cliPrefs,
     cliSwitches,
+    // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
+    cliSetup: createCliSetup(createCliSetupApi((input, init) => window.fetch(input, init))),
     // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,

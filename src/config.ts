@@ -5,7 +5,7 @@
  */
 
 import z from '@deepseek-ai/schemastery'
-import type { CliAgentConfig } from './session-registry.ts'
+import type { CliAgentConfig, CliInstallConfig } from './session-registry.ts'
 
 /** Plugin configuration. */
 export interface Config {
@@ -30,6 +30,9 @@ export interface Config {
   commitPrompt: string
 }
 
+/** A CLI configured without install steps has none. */
+const NO_INSTALL: CliInstallConfig = { command: '', check: '', version: '' }
+
 /** Its schema, with the defaults the harness fills in. */
 export const CONFIG_SCHEMA: z<Config> = z.object({
   agents: z
@@ -40,6 +43,13 @@ export const CONFIG_SCHEMA: z<Config> = z.object({
         command: z.string().required(),
         args: z.array(z.string()).default([]),
         env: z.dict(z.string()).default({}),
+        install: z
+          .object({
+            command: z.string().default(''),
+            check: z.string().default(''),
+            version: z.string().default(''),
+          })
+          .default(NO_INSTALL),
       }),
     )
     .default([]),

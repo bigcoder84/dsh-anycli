@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { npxCacheDir, startFromNpxCache } from '../src/npx-cache.ts'
+import { isNpxCached, npxCacheDir, pinnedNpxSpec, startFromNpxCache } from '../src/npx-cache.ts'
 
 const PI_KEY = '07f9806484535e7b'
 const PI = 'pi-acp@0.0.34'
@@ -196,5 +196,27 @@ describe('npxCacheDir', () => {
   // The links there are `.cmd` shims, which need a shell to start.
   it('has nothing to offer on Windows', () => {
     expect(npxCacheDir({}, 'C:\\Users\\me', 'win32')).toBeUndefined()
+  })
+})
+
+describe('pinnedNpxSpec', () => {
+  it('reads the package an npx command pins, and nothing else', () => {
+    expect(pinnedNpxSpec(['npx', '-y', PI, 'acp'])).toBe(PI)
+    expect(pinnedNpxSpec(['npx', '-y', 'pi-acp'])).toBeUndefined()
+    expect(pinnedNpxSpec(['grok', 'agent', 'stdio'])).toBeUndefined()
+  })
+})
+
+describe('isNpxCached', () => {
+  it('tells a package npx finished installing from one it has not', () => {
+    expect(isNpxCached(['npx', '-y', PI], cache)).toBe(false)
+    cached()
+    expect(isNpxCached(['npx', '-y', PI], cache)).toBe(true)
+  })
+
+  it('cannot tell without a pinned package or a cache to look in', () => {
+    cached()
+    expect(isNpxCached(['npx', '-y', 'pi-acp'], cache)).toBeUndefined()
+    expect(isNpxCached(['npx', '-y', PI], undefined)).toBeUndefined()
   })
 })

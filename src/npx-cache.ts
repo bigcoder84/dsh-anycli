@@ -90,6 +90,27 @@ function findCachedBin(npxCache: string, { spec, name, version }: PinnedPackage)
 }
 
 /**
+ * Read the package a command runs through `npx` at an exact version.
+ * @param argv - the command as configured.
+ * @returns its spec, such as `pi-acp@0.0.34`; undefined for anything else.
+ */
+export function pinnedNpxSpec(argv: readonly string[]): string | undefined {
+  return readPinned(argv)?.spec
+}
+
+/**
+ * Tell whether npx already holds the package a command runs, ready to start from the cache.
+ * @param argv - the command as configured.
+ * @param npxCache - npm's `_npx` directory, or undefined where it cannot be read.
+ * @returns undefined when that cannot be told: no pinned package, or no cache to look in.
+ */
+export function isNpxCached(argv: readonly string[], npxCache: string | undefined): boolean | undefined {
+  const pinned = readPinned(argv)
+  if (pinned === undefined || npxCache === undefined) return undefined
+  return findCachedBin(npxCache, pinned) !== undefined
+}
+
+/**
  * Point a command at npx's cached copy of its package, when that is safe.
  * @param command - the command as configured.
  * @param options - where to look.

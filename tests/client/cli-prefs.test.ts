@@ -129,18 +129,28 @@ describe('createCliPrefs', () => {
     expect(prefs.getSnapshot()).toEqual(stored)
   })
 
-  it('moves a provider up or down, ignoring moves past either end', () => {
+  it('moves a provider to another place, ignoring moves past either end or to where it is', () => {
     const prefs = createCliPrefs(memoryStorage())
     // A CLI switched off is listed on the settings page too, though the switcher never saw it.
     const listed = ['deepseek-official', 'cli-claude', 'cli-codex']
     prefs.remember([DEEPSEEK, CLAUDE])
-    prefs.move('cli-codex', -1, listed)
+    prefs.moveTo('cli-codex', 1, listed)
     expect(prefs.getSnapshot().order).toEqual(['deepseek-official', 'cli-codex', 'cli-claude'])
     const before = prefs.getSnapshot()
-    prefs.move('deepseek-official', -1, listed)
-    prefs.move('cli-codex', 1, listed)
-    prefs.move('unknown', 1, listed)
+    prefs.moveTo('deepseek-official', -1, listed)
+    prefs.moveTo('cli-codex', 3, listed)
+    prefs.moveTo('cli-codex', 2, listed)
+    prefs.moveTo('unknown', 0, listed)
     expect(prefs.getSnapshot()).toBe(before)
+  })
+
+  // Dragging can carry a provider past several others at once.
+  it('moves a provider across several places in one go', () => {
+    const prefs = createCliPrefs(memoryStorage())
+    prefs.moveTo('cli-codex', 0, ['deepseek-official', 'cli-claude', 'cli-codex'])
+    expect(prefs.getSnapshot().order).toEqual(['cli-codex', 'deepseek-official', 'cli-claude'])
+    prefs.moveTo('cli-codex', 2, ['cli-codex', 'deepseek-official', 'cli-claude'])
+    expect(prefs.getSnapshot().order).toEqual(['deepseek-official', 'cli-claude', 'cli-codex'])
   })
 
   // The plugin hands this list over once; the switcher itself no longer reads it.
@@ -161,7 +171,7 @@ describe('createCliPrefs', () => {
   it('forgets a provider the switcher stops offering, keeping the stored order', () => {
     const prefs = createCliPrefs(memoryStorage())
     prefs.remember([DEEPSEEK, CLAUDE, CODEX])
-    prefs.move('cli-codex', -1, ['deepseek-official', 'cli-claude', 'cli-codex'])
+    prefs.moveTo('cli-codex', 1, ['deepseek-official', 'cli-claude', 'cli-codex'])
     prefs.remember([DEEPSEEK, CODEX])
     expect(prefs.getSnapshot().known).toEqual([DEEPSEEK, CODEX])
     // A CLI switched off comes back in the place the user gave it.
