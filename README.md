@@ -31,10 +31,10 @@
 
 ```sh
 # DSH 桌面版：先 Cmd+Q 完全退出，再用应用内置的 dsh 安装
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-anycli@1.0.0
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-anycli@1.0.1
 
 # DSH 命令行版（dsh web）
-dsh plugin --profile web add dsh-anycli@1.0.0
+dsh plugin --profile web add dsh-anycli@1.0.1
 ```
 
 卸载把 `add ...` 换成 `remove dsh-anycli`。
@@ -42,7 +42,7 @@ dsh plugin --profile web add dsh-anycli@1.0.0
 </details>
 
 > [!TIP]
-> 从源码安装时先 `pnpm install && pnpm run build`，再在「添加插件」里填仓库的本地路径（命令行则把 `dsh-anycli@1.0.0` 换成仓库路径）；pnpm 的 peerDependencies 警告可以忽略。
+> 从源码安装时先 `pnpm install && pnpm run build`，再在「添加插件」里填仓库的本地路径（命令行则把 `dsh-anycli@1.0.1` 换成仓库路径）；pnpm 的 peerDependencies 警告可以忽略。
 
 <div align="right"><a href="#readme-top">返回顶部 ↑</a></div>
 

@@ -7,7 +7,7 @@ import type { ReleaseNote } from './types.ts'
 
 export const V1_0_1: ReleaseNote = {
   version: '1.0.1',
-  date: '2026-12-06',
+  date: '2026-12-08',
   sections: [
     {
       heading: '✨ 新功能',
@@ -46,6 +46,10 @@ export const V1_0_1: ReleaseNote = {
     {
       heading: '🔧 维护',
       items: [
+        {
+          title: '去掉「后台任务结束后自动续话」',
+          text: '「AnyCLI 设置 → 界面交互」里的「后台任务结束后自动续话」开关去掉了。Codex 这类不会自己接着干活的 CLI，后台命令结束后插件不再替你发消息让它继续，需要时请自己说一句；Claude Code 会自己接着干活，不受影响。',
+        },
         {
           title: '新图标',
           text: '插件图标换成了 Claude Code、Codex、PI 三个 CLI 的图标叠在终端提示符上方，在插件列表和 README 里一眼能看出它是用来接 Agent CLI 的。',
