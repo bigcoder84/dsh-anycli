@@ -16,9 +16,10 @@ export interface StatusText {
   readonly detail?: string | undefined
 }
 
-/** One button: what it sends, and its label. */
+/** One icon button: what it sends, the icon it shows, and the words behind it for a tooltip. */
 export interface RowButton {
   readonly action: 'download' | 'cancel'
+  readonly icon: 'download' | 'retry' | 'cancel'
   readonly label: string
 }
 
@@ -72,7 +73,9 @@ export function statusOf(entry: CliSetupEntry): StatusText {
  */
 export function buttonOf(entry: CliSetupEntry): RowButton | undefined {
   if (entry.running !== undefined)
-    return entry.running.step === 'check' ? undefined : { action: 'cancel', label: '取消' }
+    return entry.running.step === 'check' ? undefined : { action: 'cancel', icon: 'cancel', label: '取消' }
   if (!entry.downloadable) return undefined
-  return { action: 'download', label: entry.failure === undefined ? '下载' : '重试' }
+  return entry.failure === undefined
+    ? { action: 'download', icon: 'download', label: '下载' }
+    : { action: 'download', icon: 'retry', label: '重试' }
 }

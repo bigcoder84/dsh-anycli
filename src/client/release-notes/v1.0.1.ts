@@ -18,7 +18,7 @@ export const V1_0_1: ReleaseNote = {
         },
         {
           title: '在设置里下载 CLI',
-          text: '「AnyCLI 设置 → CLI 列表」里每个 CLI 名字后面写着它准备好没有，没下载的点「下载」即可：用 npx 启动的 CLI 下载它的 ACP 包，自带 ACP 的 CLI（OMP、OpenCode、CodeBuddy、Grok Build）用官方安装命令装好，PI 会顺带装上它需要的 pi。下完显示「已就绪」，并在后台读好模型列表，之后在模型选择器里点它不用再等下载。下载过程中显示已用时间，可以取消；失败时写一行原因，鼠标移上去能看完整输出。',
+          text: '「AnyCLI 设置 → CLI 列表」里每个 CLI 名字后面写着它准备好没有，没下载的点右边的下载图标即可：用 npx 启动的 CLI 下载它的 ACP 包，自带 ACP 的 CLI（OMP、OpenCode、CodeBuddy、Grok Build）用官方安装命令装好，PI 会顺带装上它需要的 pi。下完显示「已就绪」，并在后台读好模型列表，之后在模型选择器里点它不用再等下载。下载过程中显示已用时间，可以取消；失败时写一行原因，鼠标移上去能看完整输出。',
         },
         {
           title: '拖动调整提供方顺序',

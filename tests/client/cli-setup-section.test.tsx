@@ -79,10 +79,14 @@ describe('CliPrefsSection with downloads', () => {
     expect((await row('DeepSeek')).queryByText(/已就绪|未下载/)).toBeNull()
   })
 
-  it('downloads a CLI that is missing', async () => {
+  it('downloads a CLI that is missing, from an icon button whose words are its tooltip', async () => {
     const { api } = harness()
     await (await row('PI CLI')).findByText('未下载')
-    await userEvent.setup().click((await row('PI CLI')).getByRole('button', { name: '下载 PI CLI' }))
+    const download = (await row('PI CLI')).getByRole('button', { name: '下载 PI CLI' })
+    expect(download.textContent).toBe('')
+    expect(download.querySelector('[data-icon="download"]')).not.toBeNull()
+    expect(download.parentElement?.getAttribute('data-tooltip')).toBe('下载')
+    await userEvent.setup().click(download)
     expect(api.act).toHaveBeenCalledWith('cli-pi', 'download')
   })
 
@@ -90,14 +94,18 @@ describe('CliPrefsSection with downloads', () => {
     const { api } = harness()
     const status = await (await row('Grok Build')).findByText('下载失败：curl: (35) SSL_ERROR_SYSCALL')
     expect(status.getAttribute('title')).toBe('curl: (35) SSL_ERROR_SYSCALL in connection to x.ai:443')
-    await userEvent.setup().click((await row('Grok Build')).getByRole('button', { name: '重试 Grok Build' }))
+    const retry = (await row('Grok Build')).getByRole('button', { name: '重试 Grok Build' })
+    expect(retry.querySelector('[data-icon="refresh"]')).not.toBeNull()
+    await userEvent.setup().click(retry)
     expect(api.act).toHaveBeenCalledWith('cli-grok', 'download')
   })
 
   it('times a running install and cancels it', async () => {
     const { api } = harness()
     expect(await (await row('OMP CLI')).findByText('正在安装… 1:05')).toBeDefined()
-    fireEvent.click((await row('OMP CLI')).getByRole('button', { name: '取消 OMP CLI' }))
+    const cancel = (await row('OMP CLI')).getByRole('button', { name: '取消 OMP CLI' })
+    expect(cancel.querySelector('[data-icon="close"]')).not.toBeNull()
+    fireEvent.click(cancel)
     expect(api.act).toHaveBeenCalledWith('cli-omp', 'cancel')
   })
 

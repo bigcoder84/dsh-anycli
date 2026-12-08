@@ -188,6 +188,9 @@ export const IconChevronUpOutlineRegular = icon('chevron-up')
 export const IconDataOutlineRegular = icon('data')
 export const IconWarningOutlineRegular = icon('warning')
 export const IconSlidersTwoOutlineRegular = icon('sliders')
+export const IconDownloadOutlineRegular = icon('download')
+export const IconRefreshOutlineRegular = icon('refresh')
+export const IconCloseOutlineRegular = icon('close')
 
 export function isMobileDevice(): boolean {
   return false

@@ -45,13 +45,15 @@ describe('statusOf', () => {
 
 describe('buttonOf', () => {
   it('offers download, retry after a failure, and cancel while it runs', () => {
-    expect(buttonOf(MISSING)).toEqual({ action: 'download', label: '下载' })
+    expect(buttonOf(MISSING)).toEqual({ action: 'download', icon: 'download', label: '下载' })
     expect(buttonOf({ ...MISSING, failure: { message: 'x', detail: '' } })).toEqual({
       action: 'download',
+      icon: 'retry',
       label: '重试',
     })
     expect(buttonOf({ ...MISSING, running: { step: 'install', elapsedMs: 0 } })).toEqual({
       action: 'cancel',
+      icon: 'cancel',
       label: '取消',
     })
   })

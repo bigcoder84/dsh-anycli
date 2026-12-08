@@ -73,6 +73,9 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
   export const IconDataOutlineRegular: Icon
   export const IconWarningOutlineRegular: Icon
   export const IconSlidersTwoOutlineRegular: Icon
+  export const IconDownloadOutlineRegular: Icon
+  export const IconRefreshOutlineRegular: Icon
+  export const IconCloseOutlineRegular: Icon
   export function isMobileDevice(): boolean
   export function observeComposition(document: Document): {
     guards(event: KeyboardEvent): boolean
