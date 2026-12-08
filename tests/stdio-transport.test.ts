@@ -98,6 +98,19 @@ describe('openStdioTransport', () => {
     await transport.dispose()
   })
 
+  // Grok Build reports its context only on its status line, which the transport reads as ACP's.
+  // The meter keeps the latest figure, so where it lands among the turn's updates does not matter.
+  it('asks for the status line and reports its context window as a usage_update', async () => {
+    const { transport, updates, cwd } = open()
+    await transport.initialize()
+    const { sessionId } = await transport.newSession(cwd)
+    await transport.prompt(sessionId, text('STATUS'))
+    await expect
+      .poll(() => updates, { timeout: 2000 })
+      .toContainEqual({ sessionUpdate: 'usage_update', used: 43095, size: 272000 })
+    await transport.dispose()
+  })
+
   it('asks for background work and reports it in order with the turn around it', async () => {
     const { transport, order, cwd } = open()
     await transport.initialize()

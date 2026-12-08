@@ -6,6 +6,9 @@
  * The figures follow the adapters this plugin ships (Claude and Codex): `inputTokens` leaves
  * out the cached tokens, which come as `cachedReadTokens` and `cachedWriteTokens`. ACP itself
  * does not say whether input includes them, so a CLI that counts them twice would read high.
+ * Grok Build leaves ACP's `usage` out and puts its own in the answer's `_meta.usage`, where
+ * `inputTokens` is the whole prompt, cached part included, and cache writes are
+ * `cacheCreationTokens`; that one is read apart, so its cache is not counted twice.
  * @module dsh-anycli/session/token-usage
  */
 
@@ -35,6 +38,34 @@ export function readTurnTokens(usage: unknown): TokenUsage | undefined {
     cachedWrite: countOrZero(usage.cachedWriteTokens),
     output: usage.outputTokens,
   }
+}
+
+/**
+ * Read Grok Build's `_meta.usage`, whose input is the whole prompt.
+ * @param usage - the usage under the answer's `_meta`, as the CLI sent it.
+ * @returns the figures, with input left as the uncached part, or undefined when there are none.
+ */
+function readWholePromptTokens(usage: unknown): TokenUsage | undefined {
+  if (!isObject(usage) || !isCount(usage.inputTokens) || !isCount(usage.outputTokens)) return undefined
+  const cachedRead = countOrZero(usage.cachedReadTokens)
+  const cachedWrite = countOrZero(usage.cacheCreationTokens)
+  return {
+    input: Math.max(0, usage.inputTokens - cachedRead - cachedWrite),
+    cachedRead,
+    cachedWrite,
+    output: usage.outputTokens,
+  }
+}
+
+/**
+ * Read a turn's tokens from the prompt response: ACP's own `usage` when the CLI sends it,
+ * otherwise the `_meta.usage` Grok Build sends in its place.
+ * @param usage - the prompt response's `usage`, as the CLI sent it.
+ * @param meta - the prompt response's `_meta`, as the CLI sent it.
+ * @returns the figures, or undefined when the CLI reported none it could be read from.
+ */
+export function readPromptTokens(usage: unknown, meta: unknown): TokenUsage | undefined {
+  return readTurnTokens(usage) ?? readWholePromptTokens(isObject(meta) ? meta.usage : undefined)
 }
 
 /**

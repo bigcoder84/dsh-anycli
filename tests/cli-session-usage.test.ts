@@ -89,6 +89,14 @@ describe('CliSession spent tokens', () => {
     expect(session.tokenUsage).toEqual({ input: 20, cachedRead: 200, cachedWrite: 10, output: 40 })
   })
 
+  // Grok Build answers with its usage in `_meta`, the input counting the cached part as well.
+  it("sums Grok Build's usage from the answer's _meta", async () => {
+    const meta = { usage: { inputTokens: 1100, outputTokens: 20, cachedReadTokens: 1000, cacheCreationTokens: 0 } }
+    const { session } = setup(() => ({ stopReason: 'end_turn', meta }))
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    expect(session.tokenUsage).toEqual({ input: 100, cachedRead: 1000, cachedWrite: 0, output: 20 })
+  })
+
   it('leaves the sum alone for a turn that reports no usage', async () => {
     const { session } = setup(() => ({ stopReason: 'end_turn', usage: null }))
     await collect(session.stream({ messages: [user('1', 'hi')] }))

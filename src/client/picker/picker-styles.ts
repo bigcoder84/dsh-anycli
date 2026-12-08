@@ -55,13 +55,15 @@ const THUMB = PICKER_THUMB_SIZE
 
 // The picker takes the seat of the harness's own model control on every session, so that
 // control is hidden beside it; the anchors set \`display: contents\` inline, hence \`!important\`.
-// On a CLI that reports its own modes the harness's access control steps aside too: the CLI's
-// mode now lives in the picker, and the button flags a mode without the usual approvals. If the
-// harness changes its markup both controls show, and either still works. As the composer's row
-// runs out of width it turns the model text off through its own variable; the mark stays.
+// On a CLI session the harness's access control steps aside too: it is DSH's stance for the
+// sessions DSH runs, and never decides what a CLI may do. A CLI that reports its own modes has
+// them in the picker, and the button flags one without the usual approvals; the access mode
+// stays reachable through /permission. If the harness changes its markup both controls show.
+// As the composer's row runs out of width it turns the model text off through its own
+// variable; the mark stays.
 export const PICKER_STYLES = `
 [data-slot="conversation.input.right"]:has(.${P}) + [data-slot="conversation.input.model"] { display: none !important; }
-[data-composer-card]:has([data-cli-modes]) [aria-label^="访问模式"] { display: none !important; }
+[data-composer-card]:has([data-cli-session]) [aria-label^="访问模式"] { display: none !important; }
 .${P} { position: relative; display: inline-flex; min-width: 0; }
 .${PICKER_TRIGGER_CLASS} {
   anchor-name: var(--dsh-cli-picker-anchor);

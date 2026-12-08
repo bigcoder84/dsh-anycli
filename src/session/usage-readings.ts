@@ -1,13 +1,14 @@
 /**
  * What a CLI session has said about its usage: how full its context is, from ACP's
- * `usage_update`, and the tokens its turns have spent, from each prompt response's `usage`.
+ * `usage_update`, and the tokens its turns have spent, from each prompt response's `usage`
+ * or, for a CLI that sends none, its `_meta.usage`.
  * Both are only read by the composer's meters, never passed to the harness's accounting.
  * @module dsh-anycli/session/usage-readings
  */
 
 import { readContextUsage } from './context-usage.ts'
 import type { ContextUsage } from './context-usage.ts'
-import { addTokens, readTurnTokens } from './token-usage.ts'
+import { addTokens, readPromptTokens } from './token-usage.ts'
 import type { TokenUsage } from './token-usage.ts'
 
 export type { ContextUsage } from './context-usage.ts'
@@ -41,8 +42,9 @@ export class UsageReadings {
    * Add a finished turn's `usage`. A cancelled turn has spent its tokens too, so it counts
    * whether or not anyone reads the turn.
    * @param usage - the prompt response's `usage`, as the CLI sent it.
+   * @param meta - the prompt response's `_meta`, which holds Grok Build's usage instead.
    */
-  addTurn(usage: unknown): void {
-    this.tokens = addTokens(this.tokens, readTurnTokens(usage))
+  addTurn(usage: unknown, meta?: unknown): void {
+    this.tokens = addTokens(this.tokens, readPromptTokens(usage, meta))
   }
 }

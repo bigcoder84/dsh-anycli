@@ -8,6 +8,9 @@
  * Declaring AIR also moves command output out of a tool call's content: both adapters then
  * send it only to a client that takes the terminal extension (Zed's convention), so that is
  * asked for too, in its delta form, which appends every chunk; see `terminal-output.ts`.
+ *
+ * Grok Build says how full its context is only to a client that takes its status line; see
+ * `status-line.ts`. Other CLIs ignore the key.
  * @module dsh-anycli/client-extensions
  */
 
@@ -15,4 +18,5 @@ export const CLIENT_EXTENSIONS_META = {
   jetbrains: { air: { version: 1, capabilities: ['asyncTasks', 'nativeSubagentSessions'] } },
   terminal_output: true,
   terminal_output_delta: true,
+  'x.ai/statusLine': true,
 } as const

@@ -22,6 +22,8 @@
 //   CRASH          exit with code 3
 //   WHICH MODEL    report the selected model
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
+//   STATUS         like Grok Build, report the context window on its status line, to a client
+//                  that asked for `x.ai/statusLine`
 //   anything else  echo the prompt
 // Every turn reports the same token usage, as real CLIs do; the plugin does not forward it.
 import { writeFileSync } from 'node:fs'
@@ -87,6 +89,7 @@ let cancelTurn
 let asyncTasks = false
 let nativeSubagents = false
 let formElicitation = false
+let statusLine = false
 let nextTaskId = 1
 /** Running background tasks and follow-up turns, by task id, with how to stop each. */
 const tasks = new Map()
@@ -473,7 +476,21 @@ function stopTask(id, { sessionId, asyncTaskId }) {
 const QUOTA_MESSAGE =
   '当前您在Hy4模型的免费使用量已超出频率限制，可在2026-11-12 12:21:09重置后使用。您可消耗积分继续使用该模型或切换至其他模型。'
 
+function reportStatus(sessionId) {
+  if (!statusLine) return
+  const update = {
+    sessionUpdate: 'session_status',
+    context_window: { context_window_size: 272000, context_tokens: 43095 },
+  }
+  send({ method: '_x.ai/session_notification', params: { sessionId, update } })
+}
+
 function runPrompt(sessionId, text) {
+  if (text.trim() === 'STATUS') {
+    reportStatus(sessionId)
+    say(sessionId, 'status')
+    return 'end_turn'
+  }
   if (text.trim() === 'WHICH SPEED') {
     say(sessionId, `fast=${FAST_MODELS.has(currentModel) ? fastMode : 'off'}`)
     return 'end_turn'
@@ -535,6 +552,7 @@ async function handleRequest({ id, method, params }) {
       nativeSubagents =
         params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('nativeSubagentSessions') === true
       formElicitation = params.clientCapabilities?.elicitation?.form != null
+      statusLine = params.clientCapabilities?._meta?.['x.ai/statusLine'] === true
       return respond(id, { protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] })
     case 'session/new': {
       const sessionId = `fake-${sessions.size + 1}`

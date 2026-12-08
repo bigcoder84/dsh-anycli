@@ -3,8 +3,7 @@
 
 /**
  * The picker's styles: it takes the harness's own model seat beside it, the harness's access
- * control steps aside only for a CLI that reports its own modes, and every class it renders is
- * styled.
+ * control steps aside on every CLI session, and every class it renders is styled.
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -41,10 +40,11 @@ describe('PICKER_STYLES', () => {
     expect(displayOf('native')).toBe('none')
   })
 
-  it("keeps the harness's access control unless the CLI reports modes of its own", () => {
+  // The access mode is DSH's stance for sessions it runs; it never decides what a CLI does.
+  it("hides the harness's access control on a CLI session only", () => {
     composer(`<span class="${classes.PICKER_CLASS}"><button type="button">GPT</button></span>`)
     expect(displayOf('access')).not.toBe('none')
-    composer(`<span class="${classes.PICKER_CLASS}"><button type="button" data-cli-modes>GPT</button></span>`)
+    composer(`<span class="${classes.PICKER_CLASS}"><button type="button" data-cli-session>GPT</button></span>`)
     expect(displayOf('access')).toBe('none')
   })
 

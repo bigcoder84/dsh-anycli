@@ -111,7 +111,7 @@ await scenario('seat: a harness session gets the picker in place of the native m
   await closePicker()
   // This session is the harness's own, so the access control keeps the composer's seat.
   if ((await page.getByRole('button', { name: /^访问模式/ }).count()) === 0) throw new Error('no access control')
-  if ((await modelTrigger().getAttribute('data-cli-modes')) !== null)
+  if ((await modelTrigger().getAttribute('data-cli-session')) !== null)
     throw new Error('a harness session claims the access control seat')
 })
 
@@ -233,14 +233,14 @@ await scenario('setup: leave a session whose last turn failed', async () => {
   await idle(FAILED_PROMPT)
 })
 
-// The CLI's mode now lives in the picker, so the harness's access control, which would
-// answer for a session the harness runs, steps out of the row once the CLI reports modes.
+// The harness's access control is its stance for sessions it runs and never decides what a CLI
+// does, so it steps out of the row on every CLI session.
 await scenario('position: the picker sits after the + button, and the access control steps aside', async () => {
   await newCliSession(FAKE)
   const left = (await page.getByRole('button', { name: '添加文件或调用指令' }).last().boundingBox())?.x
   const picker = await modelTrigger().boundingBox()
   if (!(left < picker.x)) throw new Error(`order: + ${left}, picker ${picker.x}`)
-  await until(async () => (await modelTrigger().getAttribute('data-cli-modes')) !== null, 'the CLI modes', 30_000)
+  await until(async () => (await modelTrigger().getAttribute('data-cli-session')) !== null, 'the CLI session', 30_000)
   await shot('picker-trigger')
   const access = await page.getByRole('button', { name: /^访问模式/ }).count()
   if (access !== 0) throw new Error('the access control is still in the row')

@@ -118,7 +118,7 @@ export class CliSession {
     this.subagents.settleOpen()
     this.permissions.cancelAll()
     this.settings.releaseEfforts()
-    if (event.type === 'turn-end') this.readings.addTurn(event.usage)
+    if (event.type === 'turn-end') this.readings.addTurn(event.usage, event.meta)
     // Taken whether or not the end is read, so a cancelled turn's facts do not reach the next.
     const notice = this.compaction.takeNotice()
     if (!report) return

@@ -36,8 +36,8 @@ export interface PickerTriggerProps {
   readonly fastOn: boolean
   /** The CLI mode's name when it runs without the usual approvals. */
   readonly riskyMode: string | undefined
-  /** The CLI reports modes, which the harness's access control then steps aside for. */
-  readonly hasModes: boolean
+  /** The session runs on a CLI, which the harness's access control then steps aside for. */
+  readonly cliSession: boolean
   /** A newer version of the plugin the button flags with a dot. */
   readonly updateVersion?: string | undefined
   readonly open: boolean
@@ -68,7 +68,7 @@ export function PickerTrigger(props: PickerTriggerProps): ReactElement {
       aria-expanded={props.open}
       aria-label={`${HINT}，当前 ${parts.join('，')}`}
       title={notes.length === 0 ? HINT : `${HINT}（${notes.join('；')}）`}
-      data-cli-modes={props.hasModes ? '' : undefined}
+      data-cli-session={props.cliSession ? '' : undefined}
       disabled={props.disabled}
       onClick={props.onToggle}
     >

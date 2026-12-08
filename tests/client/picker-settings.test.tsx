@@ -238,13 +238,12 @@ describe('the fast-mode bolt', () => {
 })
 
 describe("the CLI's own mode", () => {
-  it('shows the mode in the footer and claims the access control seat from the button', async () => {
+  it('shows the mode in the footer', async () => {
     const h = renderPicker({ reply: SETTINGS })
     await openPicker(h)
     await vi.waitFor(() => {
       expect(modeRow().textContent).toContain('Agent')
     })
-    expect(trigger().hasAttribute('data-cli-modes')).toBe(true)
   })
 
   it('lists the modes in the CLI order and sends the id the CLI reported', async () => {
@@ -288,13 +287,15 @@ describe("the CLI's own mode", () => {
       await Promise.resolve()
     })
     expect(screen.queryByRole('button', { name: /CLI 模式/ })).toBeNull()
-    expect(trigger().hasAttribute('data-cli-modes')).toBe(false)
+    // The access control steps aside all the same: it never decided what a CLI does.
+    expect(trigger().hasAttribute('data-cli-session')).toBe(true)
   })
 
   it('is not read on a session the harness runs', async () => {
     const h = renderPicker({ state: HARNESS_STATE, reply: SETTINGS })
     await openPicker(h)
     expect(h.read).not.toHaveBeenCalled()
+    expect(trigger().hasAttribute('data-cli-session')).toBe(false)
   })
 })
 

@@ -11,6 +11,7 @@ import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@
 import { ASYNC_TASK_STOP_METHOD, readAsyncTaskUpdate, readStopAnswer } from './async-tasks.ts'
 import { CLIENT_EXTENSIONS_META } from './client-extensions.ts'
 import { ASYNC_TASK_NOTIFICATION, relayExtensionUpdates, SUBAGENT_NOTIFICATION } from './extension-relay.ts'
+import { readStatusLine, STATUS_LINE_NOTIFICATION } from './status-line.ts'
 import { readSubagentUpdate } from './subagent-updates.ts'
 import { readSteerOutcome, steeringParams, STEERING_METHOD } from './steering.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
@@ -201,6 +202,15 @@ function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
       ({ params }) => {
         const update = readSubagentUpdate((params as { update?: unknown } | null)?.update)
         if (update !== undefined) handlers.onSubagent?.(update)
+        return Promise.resolve()
+      },
+    )
+    .onNotification(
+      STATUS_LINE_NOTIFICATION,
+      (params) => params,
+      ({ params }) => {
+        const status = readStatusLine(params)
+        if (status !== undefined) handlers.onUpdate(status.update, status.sessionId)
         return Promise.resolve()
       },
     )

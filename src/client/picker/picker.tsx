@@ -407,7 +407,7 @@ export function CliPicker(props: PickerInjected): ReactElement {
         level={scale.stops[scale.index]?.label}
         fastOn={fastToggle(settings.reply)?.on ?? false}
         riskyMode={shownMode !== undefined && isRiskyMode(shownMode) ? shownMode.name : undefined}
-        hasModes={picker.cli !== undefined && modes !== undefined && modes.options.length > 0}
+        cliSession={picker.cli !== undefined}
         updateVersion={useUpdateDot(props.updateNotice)}
         open={open}
         disabled={picker.locked}
