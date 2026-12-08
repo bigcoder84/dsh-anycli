@@ -144,7 +144,7 @@ describe('the fast-mode bolt', () => {
     const h = renderPicker({ reply: { modes: MODES, pending: undefined } })
     await openPicker(h)
     await vi.waitFor(() => {
-      expect(h.read).toHaveBeenCalledWith('cli-codex')
+      expect(h.read).toHaveBeenCalledWith('cli-codex', 'gpt-6-sol')
     })
     // The bolt keeps its place in the row, so the level's name does not move, but is hidden.
     expect(screen.queryByRole('button', { name: BOLT_NAME })).toBeNull()
@@ -160,7 +160,7 @@ describe('the fast-mode bolt', () => {
     })
     expect(bolt().getAttribute('aria-pressed')).toBe('false')
     await h.user.click(bolt())
-    expect(h.write).toHaveBeenCalledWith('cli-codex', 'on', 'speed')
+    expect(h.write).toHaveBeenCalledWith('cli-codex', 'on', 'speed', 'gpt-6-sol')
     await vi.waitFor(() => {
       expect(bolt().getAttribute('aria-pressed')).toBe('true')
     })
@@ -176,7 +176,7 @@ describe('the fast-mode bolt', () => {
       expect(bolt().getAttribute('aria-pressed')).toBe('true')
     })
     await h.user.click(bolt())
-    expect(h.write).toHaveBeenCalledWith('cli-codex', 'off', 'speed')
+    expect(h.write).toHaveBeenCalledWith('cli-codex', 'off', 'speed', 'gpt-6-sol')
   })
 
   // Grok Build values its fast mode by the strings `true` and `false`, not `on` and `off`.
@@ -188,13 +188,13 @@ describe('the fast-mode bolt', () => {
       expect(bolt().getAttribute('aria-pressed')).toBe('false')
     })
     await h.user.click(bolt())
-    expect(h.write).toHaveBeenCalledWith('cli-codex', 'true', 'speed')
+    expect(h.write).toHaveBeenCalledWith('cli-codex', 'true', 'speed', 'gpt-6-sol')
     await vi.waitFor(() => {
       expect(bolt().getAttribute('aria-pressed')).toBe('true')
     })
     expect(trigger().getAttribute('aria-label')).toContain('快速模式')
     await h.user.click(bolt())
-    expect(h.write).toHaveBeenLastCalledWith('cli-codex', 'false', 'speed')
+    expect(h.write).toHaveBeenLastCalledWith('cli-codex', 'false', 'speed', 'gpt-6-sol')
   })
 
   it('counts a pick the CLI has not taken yet as on, saying when it applies', async () => {
@@ -254,7 +254,7 @@ describe("the CLI's own mode", () => {
     expect(options.map((option) => option.textContent)).toEqual(['Read Only', 'Agent', 'Full Access'])
     expect(options[1]?.getAttribute('aria-checked')).toBe('true')
     await h.user.click(options[0] ?? document.body)
-    expect(h.write).toHaveBeenCalledWith('cli-codex', 'read-only', 'mode')
+    expect(h.write).toHaveBeenCalledWith('cli-codex', 'read-only', 'mode', 'gpt-6-sol')
     await vi.waitFor(() => {
       expect(modeRow().getAttribute('title')).toBe('CLI 模式：Read Only，下一条消息发送时生效')
     })

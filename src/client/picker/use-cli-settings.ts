@@ -54,7 +54,7 @@ function useReading(api: ModeApi | undefined, provider: string | undefined, mode
       return undefined
     }
     let current = true
-    api.read(provider).then(
+    api.read(provider, model).then(
       (next) => {
         if (current) setReply(next)
       },
@@ -65,14 +65,14 @@ function useReading(api: ModeApi | undefined, provider: string | undefined, mode
     return () => {
       current = false
     }
-    // The model is not sent, but a new one can change what the route answers.
+    // A new model can change what the route answers, the fast mode above all.
   }, [api, provider, model])
   const refresh = useCallback(() => {
     if (api === undefined || provider === undefined) return
-    api.read(provider).then(setReply, () => {
+    api.read(provider, model).then(setReply, () => {
       /* keep the last answer; the picker is still usable */
     })
-  }, [api, provider])
+  }, [api, provider, model])
   return { reply, setReply, refresh }
 }
 
@@ -129,7 +129,7 @@ export function useCliSettings(
   const choose = (setting: 'mode' | 'speed', value: string): void => {
     if (api === undefined || provider === undefined || value === inEffect(reply, setting)) return
     setBusy(true)
-    api.write(provider, value, setting).then(
+    api.write(provider, value, setting, model).then(
       (next) => {
         setBusy(false)
         setReply(next)

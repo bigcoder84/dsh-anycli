@@ -99,6 +99,18 @@ describe('modeRoutes state', () => {
     expect(on('gpt-other')).not.toHaveProperty('speed')
   })
 
+  // Right after DSH restarts the harness may not have loaded the session, and knows no model:
+  // the default model's fast mode would then show beside another model's name.
+  it('shows the fast mode of the model the composer shows', async () => {
+    const known: CliModelList = { ...KNOWN, speeds: { 'gpt-fast': FAST, 'gpt-slow': null } }
+    const { routes } = setup({ selectedModel: () => undefined }, () => known)
+    expect(routes.modeState('dsh-1', 'cli-codex', 'gpt-slow')).not.toHaveProperty('speed')
+    await expect(routes.switchSpeed('dsh-1', 'cli-codex', 'on', 'gpt-slow')).rejects.toMatchObject({
+      code: 'CLI_SPEED_FAILED',
+    })
+    expect(routes.modeState('dsh-1', 'cli-codex', 'default').speed).toEqual(FAST)
+  })
+
   // Codex may offer a fast tier on another model while its default has none.
   it('offers a fast mode the default model lacks when the selected model has one', async () => {
     const known: CliModelList = { ...KNOWN_SLOW, speeds: { 'gpt-slow': null, 'gpt-fast': FAST } }

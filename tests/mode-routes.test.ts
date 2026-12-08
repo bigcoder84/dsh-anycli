@@ -145,7 +145,7 @@ describe('mode route', () => {
         },
       },
     )
-    expect(result.routes.switchMode).toHaveBeenCalledWith('dsh-1', 'cli-x', 'plan')
+    expect(result.routes.switchMode).toHaveBeenCalledWith('dsh-1', 'cli-x', 'plan', undefined)
     expect(json(result)).toEqual({
       success: true,
       data: { modes: switched, pending: null, speed: null, speedPending: null },
@@ -194,12 +194,23 @@ describe('mode route', () => {
     })
   })
 
+  it('reads and switches for the model the composer shows', async () => {
+    const result = await post({ sessionId: 'dsh-1', provider: 'cli-x', speed: 'on', model: 'gpt-fast' })
+    expect(result.routes.switchSpeed).toHaveBeenCalledWith('dsh-1', 'cli-x', 'on', 'gpt-fast')
+    expect(result.routes.modeState).toHaveBeenCalledWith('dsh-1', 'cli-x', 'gpt-fast')
+  })
+
+  it('refuses a model that is not text', async () => {
+    const result = await post({ sessionId: 'dsh-1', provider: 'cli-x', model: 7 })
+    expect(result.status).toBe(400)
+  })
+
   it('sends a fast-mode pick through unchanged, leaving the mode alone', async () => {
     const result = await post(
       { sessionId: 'dsh-1', provider: 'cli-x', speed: 'on' },
       { routes: { modeState: () => ({ modes: MODES, speed: { ...FAST, current: 'on' } }) } },
     )
-    expect(result.routes.switchSpeed).toHaveBeenCalledWith('dsh-1', 'cli-x', 'on')
+    expect(result.routes.switchSpeed).toHaveBeenCalledWith('dsh-1', 'cli-x', 'on', undefined)
     expect(result.routes.switchMode).not.toHaveBeenCalled()
     expect(json(result)).toMatchObject({ success: true, data: { speed: { current: 'on' } } })
   })

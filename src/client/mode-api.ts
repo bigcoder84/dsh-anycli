@@ -39,11 +39,15 @@ type ModeSetting = 'mode' | 'speed'
 /** Posts JSON to a plugin route; `window.fetch` needs its receiver, so callers wrap it. */
 export type PostJson = (input: string, init: RequestInit) => Promise<Response>
 
-/** What the mode control calls. */
+/**
+ * What the mode control calls. The model on screen goes with each call: right after DSH
+ * restarts, the server may not have loaded the session that knows it, and a fast mode is the
+ * selected model's.
+ */
 export interface ModeApi {
-  read(provider: string): Promise<ModeReply>
+  read(provider: string, model?: string): Promise<ModeReply>
   /** Picks a value for one setting; the mode unless said otherwise. */
-  write(provider: string, value: string, setting?: ModeSetting): Promise<ModeReply>
+  write(provider: string, value: string, setting?: ModeSetting, model?: string): Promise<ModeReply>
 }
 
 const UNKNOWN_ERROR = '切换 CLI 模式失败'
@@ -97,19 +101,23 @@ const errorOf = (body: unknown): string | undefined => (isObject(body) && isText
  * @returns the mode control's two calls.
  */
 export function createModeApi(post: PostJson, sessionId: string): ModeApi {
-  const send = async (provider: string, pick: Partial<Record<ModeSetting, string>>): Promise<ModeReply> => {
+  const send = async (
+    provider: string,
+    pick: Partial<Record<ModeSetting, string>>,
+    model: string | undefined,
+  ): Promise<ModeReply> => {
     const response = await post(MODE_ROUTE_PREFIX, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId, provider, ...pick }),
+      body: JSON.stringify({ sessionId, provider, ...pick, ...(model === undefined ? {} : { model }) }),
     })
     const body = await bodyOf(response)
     if (!response.ok) throw new Error(errorOf(body) ?? `${UNKNOWN_ERROR}（HTTP ${response.status}）`)
     return replyOf(body)
   }
   return {
-    read: (provider) => send(provider, {}),
-    write: (provider, value, setting = 'mode') => send(provider, { [setting]: value }),
+    read: (provider, model) => send(provider, {}, model),
+    write: (provider, value, setting = 'mode', model) => send(provider, { [setting]: value }, model),
   }
 }
 

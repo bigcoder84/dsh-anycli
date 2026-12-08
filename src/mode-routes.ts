@@ -29,12 +29,12 @@ export interface ModeRouteState {
 
 /** What the route reads from the bridge. */
 export interface ModeRoutes {
-  /** The modes and the fast mode known for a session's route. */
-  modeState(sessionId: string, provider: string): ModeRouteState
+  /** The modes and the fast mode known for a session's route, for the model the composer shows. */
+  modeState(sessionId: string, provider: string, model?: string): ModeRouteState
   /** Ask that CLI to switch, by the id it reported. */
-  switchMode(sessionId: string, provider: string, mode: string): Promise<CliModeList | undefined>
+  switchMode(sessionId: string, provider: string, mode: string, model?: string): Promise<CliModeList | undefined>
   /** Ask that CLI to turn its fast mode on or off, by the value it reported. */
-  switchSpeed(sessionId: string, provider: string, value: string): Promise<CliSpeedList | undefined>
+  switchSpeed(sessionId: string, provider: string, value: string, model?: string): Promise<CliSpeedList | undefined>
 }
 
 /** A body is two ids, a mode and a speed; anything larger is not a request this route takes. */
@@ -49,6 +49,8 @@ interface RequestFields {
   readonly mode: string | undefined
   /** Absent unless the caller switches the fast mode. */
   readonly speed: string | undefined
+  /** The model the composer shows; absent from an older client. */
+  readonly model: string | undefined
 }
 
 /** Read the one body shape this route accepts. */
@@ -56,13 +58,17 @@ function fieldsOf(body: unknown): RequestFields | undefined {
   if (!isObject(body) || !isText(body.sessionId) || !isText(body.provider)) return undefined
   if (body.mode !== undefined && !isText(body.mode)) return undefined
   if (body.speed !== undefined && !isText(body.speed)) return undefined
-  return { sessionId: body.sessionId, provider: body.provider, mode: body.mode, speed: body.speed }
+  if (body.model !== undefined && !isText(body.model)) return undefined
+  return { sessionId: body.sessionId, provider: body.provider, mode: body.mode, speed: body.speed, model: body.model }
 }
 
 /** The mode goes first, like at the start of a turn. */
-async function sendPicks(routes: ModeRoutes, { sessionId, provider, mode, speed }: RequestFields): Promise<void> {
-  if (mode !== undefined) await routes.switchMode(sessionId, provider, mode)
-  if (speed !== undefined) await routes.switchSpeed(sessionId, provider, speed)
+async function sendPicks(
+  routes: ModeRoutes,
+  { sessionId, provider, mode, speed, model }: RequestFields,
+): Promise<void> {
+  if (mode !== undefined) await routes.switchMode(sessionId, provider, mode, model)
+  if (speed !== undefined) await routes.switchSpeed(sessionId, provider, speed, model)
 }
 
 /**
@@ -99,7 +105,7 @@ export function modeHandler(
       // Sending a pick and reading the state are one operation: the answer is what that
       // CLI reports after the change, in the same ids and names it gave.
       await sendPicks(routes, fields)
-      const { modes, pending, speed, speedPending } = routes.modeState(fields.sessionId, fields.provider)
+      const { modes, pending, speed, speedPending } = routes.modeState(fields.sessionId, fields.provider, fields.model)
       const data = {
         modes: modes ?? null,
         pending: pending ?? null,

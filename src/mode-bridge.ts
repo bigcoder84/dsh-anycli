@@ -38,7 +38,11 @@ export interface ModeBridgeDeps {
  * @returns the route's view of a session's CLI settings.
  */
 export function modeRoutes({ registry, catalog }: ModeBridgeDeps): ModeRoutes {
-  const stateOf = (sessionId: string, provider: string): ModeRouteState => {
+  /**
+   * The composer's model wins over the harness's: right after DSH restarts the harness may
+   * not have loaded the session yet, and knowing no model would show the default's fast mode.
+   */
+  const stateOf = (sessionId: string, provider: string, model: string | undefined): ModeRouteState => {
     const { modes, pending } = registry.modeStateFor(sessionId, provider)
     const { speed, pending: speedPending } = registry.speedStateFor(sessionId, provider)
     const known = catalog.known(provider)
@@ -46,7 +50,7 @@ export function modeRoutes({ registry, catalog }: ModeBridgeDeps): ModeRoutes {
     // started yet borrows the catalog's.
     const shownSpeed = registry.isLive(sessionId, provider)
       ? speed
-      : probedSpeed(known, registry.selectedModel(sessionId))
+      : probedSpeed(known, model ?? registry.selectedModel(sessionId))
     const shownModes = modes ?? known?.modes
     return {
       ...(shownModes === undefined ? {} : { modes: shownModes }),
@@ -60,17 +64,17 @@ export function modeRoutes({ registry, catalog }: ModeBridgeDeps): ModeRoutes {
   }
   return {
     // What the composer is told is what its bolt shows until it asks again.
-    modeState: (sessionId, provider) => {
-      const state = stateOf(sessionId, provider)
+    modeState: (sessionId, provider, model) => {
+      const state = stateOf(sessionId, provider, model)
       registry.noteShownSpeed(sessionId, provider, state.speed)
       return state
     },
-    switchMode: async (sessionId, provider, mode) => {
-      check(MODE_KIND, stateOf(sessionId, provider).modes, provider, mode)
+    switchMode: async (sessionId, provider, mode, model) => {
+      check(MODE_KIND, stateOf(sessionId, provider, model).modes, provider, mode)
       return registry.switchMode(sessionId, provider, mode)
     },
-    switchSpeed: async (sessionId, provider, value) => {
-      check(SPEED_KIND, stateOf(sessionId, provider).speed, provider, value)
+    switchSpeed: async (sessionId, provider, value, model) => {
+      check(SPEED_KIND, stateOf(sessionId, provider, model).speed, provider, value)
       return registry.switchSpeed(sessionId, provider, value)
     },
   }

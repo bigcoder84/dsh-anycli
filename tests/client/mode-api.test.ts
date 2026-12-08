@@ -43,6 +43,21 @@ describe('mode API', () => {
     expect(request.body).toEqual({ sessionId: 'dsh-1', provider: 'cli-x' })
   })
 
+  // Right after DSH restarts, the server may not have loaded the session that knows its model.
+  it('sends the model on screen with a read and a pick', async () => {
+    const post = poster({ success: true, data: { modes: MODES, pending: null } })
+    const api = createModeApi(post, 'dsh-1')
+    await api.read('cli-x', 'gemini-4-neon')
+    expect(sent(post).body).toEqual({ sessionId: 'dsh-1', provider: 'cli-x', model: 'gemini-4-neon' })
+    await api.write('cli-x', 'true', 'speed', 'grok-4.7')
+    expect(bodyOf(vi.mocked(post).mock.calls[1]?.[1] ?? {})).toEqual({
+      sessionId: 'dsh-1',
+      provider: 'cli-x',
+      speed: 'true',
+      model: 'grok-4.7',
+    })
+  })
+
   it('sends the id it was given, unchanged', async () => {
     const post = poster({ success: true, data: { modes: MODES, pending: null } })
     await createModeApi(post, 'dsh-1').write('cli-x', 'plan')
