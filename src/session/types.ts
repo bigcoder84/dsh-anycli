@@ -67,11 +67,6 @@ export interface CliSessionOptions {
    * @returns whether the harness took the wake-up; without it nothing reads the turn.
    */
   readonly onAutonomousTurn?: (reason: string) => boolean
-  /**
-   * Whether to tell a CLI that does not go back to work by itself that a background task
-   * ended, in a turn of the plugin's. Read whenever a task ends; absent means never.
-   */
-  readonly autoContinue?: () => boolean
   /** Receives failures that have no caller left to reject. */
   readonly onError?: (error: unknown) => void
   /** User messages an earlier CLI process for this harness session received. */

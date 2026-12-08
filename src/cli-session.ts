@@ -107,9 +107,6 @@ export class CliSession {
     this.background = new BackgroundWork({
       turns: this.turns,
       target: () => this.target(),
-      label: options.label,
-      steers: () => this.startup.acceptsSteering,
-      ...(options.autoContinue === undefined ? {} : { autoContinue: options.autoContinue }),
       ...(options.onAutonomousTurn === undefined ? {} : { onAutonomousTurn: options.onAutonomousTurn }),
       ...(options.onError === undefined ? {} : { onError: options.onError }),
     })
@@ -358,7 +355,6 @@ export class CliSession {
     if (this.failure !== undefined) throw this.failure
     const input = this.unsentInput(request)
     if (input.blocks.length === 0) return
-    this.background.userPrompted()
     // Read before anything is committed, so a failed read leaves the step as if never run.
     const blocks = await this.promptBlocks(input, signal)
     // Steering joins a turn already under way, so only a fresh prompt can switch.

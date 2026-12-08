@@ -274,3 +274,59 @@ describe('CliSession background work: commands the CLI waits on', () => {
     expect(session.runningBackgroundCount).toBe(1)
   })
 })
+
+/** Like Codex: a build goes to the background on call `exec-1`, and the turn ends. */
+function quietBuild(t: FakeTransport): 'end_turn' {
+  t.asyncTask(spawnedBy('b1', 'exec-1'))
+  t.update(text('started'))
+  return 'end_turn'
+}
+
+/** Like Codex once the build ends: its output, its end, then its exit code, all outside a turn. */
+function quietBuildEnds(fake: FakeTransport): void {
+  fake.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'exec-1',
+    _meta: { terminal_output_delta: { data: 'BUILD_OK\n', terminal_id: 'exec-1' } },
+  })
+  fake.asyncTask(ended('b1'))
+  fake.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'exec-1',
+    status: 'completed',
+    _meta: { terminal_exit: { exit_code: 0, signal: null, terminal_id: 'exec-1' } },
+  })
+}
+
+// Codex leaves a finished command's result unread until the user writes again; the plugin
+// does not write on the user's behalf.
+describe('CliSession background work: a CLI that stays idle', () => {
+  it('sends nothing of its own once the command ends', async () => {
+    const onAutonomousTurn = vi.fn()
+    const { fake, session } = setupWith({ onAutonomousTurn }, quietBuild)
+    await collect(session.stream({ messages: [user('1', 'build, then publish')] }))
+    quietBuildEnds(fake)
+    expect(session.backgroundTasks[0]?.state).toBe('completed')
+    expect(fake.prompts).toHaveLength(1)
+    expect(onAutonomousTurn).not.toHaveBeenCalled()
+  })
+
+  it('keeps a command ending during a later turn out of that turn', async () => {
+    const hold = gate()
+    const { fake, session } = setupWith({}, quietBuild, async (t) => {
+      await hold.wait
+      t.update(text('answer'))
+      return 'end_turn' as const
+    })
+    await collect(session.stream({ messages: [user('1', 'build, then publish')] }))
+    const reading = collect(session.stream({ messages: [user('1', 'go'), assistant(), user('2', 'next')] }))
+    await vi.waitFor(() => {
+      expect(fake.prompts).toHaveLength(2)
+    })
+    quietBuildEnds(fake)
+    hold.open()
+    const chunks = await reading
+    expect(textOf(chunks)).toBe('answer')
+    expect(chunks.some((chunk) => chunk.type === 'block-end' && chunk.block.type === 'tool-call')).toBe(false)
+  })
+})

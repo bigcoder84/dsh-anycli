@@ -28,14 +28,10 @@ export interface BackgroundTask {
   readonly toolCallId?: string
 }
 
-/**
- * What an update means for the CLI's turns: a turn of its own started or ended, or a task
- * of any other kind finished, which may call for a turn the CLI does not start itself.
- */
+/** What an update means for the CLI's turns: a turn of its own started or ended. */
 export type TurnSignal =
   | { readonly type: 'started'; readonly taskId: string; readonly reason: string }
   | { readonly type: 'ended'; readonly taskId: string; readonly state: AsyncTaskState }
-  | { readonly type: 'finished'; readonly taskId: string; readonly state: AsyncTaskState }
 
 /** Finished tasks kept for the task bar; the oldest go first. */
 const KEPT_FINISHED = 20
@@ -164,7 +160,7 @@ export class BackgroundTasks {
     if (update.state === 'running' || before.state !== 'running') return undefined
     if (!isTurn(settled)) {
       this.lastEnded = settled
-      return { type: 'finished', taskId: settled.id, state: update.state }
+      return undefined
     }
     return { type: 'ended', taskId: settled.id, state: update.state }
   }

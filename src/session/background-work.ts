@@ -1,8 +1,7 @@
 /**
- * What `CliSession` does with the CLI's background work: it keeps the task list and each
- * task's output, takes a turn the CLI starts on its own as the turn in flight and tells the
- * harness, ends that turn when its task ends, stops tasks, that turn included, and tells a
- * CLI that does not go back to work by itself that a task ended (see `auto-continue.ts`).
+ * What `CliSession` does with the CLI's background work: it keeps the task list, takes a turn
+ * the CLI starts on its own as the turn in flight and tells the harness, ends that turn when
+ * its task ends, and stops tasks, that turn included.
  * A command counts as background work only once the CLI leaves it running: its call
  * returned, or its turn ended. Until then the turn is waiting on it, as Codex does on every
  * command codex-acp reports while it runs.
@@ -10,10 +9,7 @@
  */
 
 import type { AsyncTaskUpdate } from '../async-tasks.ts'
-import { appendOutput, readTerminalReport } from '../terminal-output.ts'
 import type { AcpTransport } from '../transport.ts'
-import { AutoContinue } from './auto-continue.ts'
-import type { EndedTask } from './auto-continue.ts'
 import { BackgroundTasks } from './background-tasks.ts'
 import type { BackgroundTask } from './background-tasks.ts'
 import type { TurnQueue } from './turn-queue.ts'
@@ -28,12 +24,6 @@ interface StopTarget {
 export interface BackgroundHooks {
   readonly turns: TurnQueue
   readonly target: () => StopTarget | undefined
-  /** The CLI's display name, for the user. */
-  readonly label: string
-  /** Whether the CLI takes input into a running turn. */
-  readonly steers: () => boolean
-  /** See `CliSessionOptions.autoContinue`. */
-  readonly autoContinue?: () => boolean
   /** See `CliSessionOptions.onAutonomousTurn`. */
   readonly onAutonomousTurn?: (reason: string) => boolean
   readonly onError?: (error: unknown) => void
@@ -43,38 +33,18 @@ export interface BackgroundHooks {
 interface ToolUpdate {
   readonly toolCallId: string
   readonly status?: string | null
-  readonly _meta?: unknown
-}
-
-/** What a task's command wrote, and how it ended. */
-interface TaskOutput {
-  readonly output: string
-  readonly exitCode?: number | null
 }
 
 /** The background side of one CLI session. */
 export class BackgroundWork {
   private readonly tasks = new BackgroundTasks()
-  private readonly autoContinue: AutoContinue
-  /** By task id; only for tasks the CLI tied to a tool call. */
-  private outputs: ReadonlyMap<string, TaskOutput> = new Map()
   /**
    * Calls of the turn in flight that returned. claude-agent-acp can report a task only after
    * the call that backgrounded it has returned, and that task never kept the turn waiting.
    */
   private returned: ReadonlySet<string> = new Set()
 
-  constructor(private readonly hooks: BackgroundHooks) {
-    this.autoContinue = new AutoContinue({
-      label: hooks.label,
-      enabled: () => hooks.autoContinue?.() ?? false,
-      busy: () => hooks.turns.busy,
-      readTask: (taskId) => this.endedTask(taskId),
-      start: (prompt, reason) => this.startOwnTurn(prompt, reason),
-      steer: (prompt) => this.steer(prompt),
-      ...(hooks.onError === undefined ? {} : { onError: hooks.onError }),
-    })
-  }
+  constructor(private readonly hooks: BackgroundHooks) {}
 
   /** Every known task, oldest first. */
   get list(): readonly BackgroundTask[] {
@@ -91,13 +61,9 @@ export class BackgroundWork {
     const awaited = update.kind === 'spawned' && turns.active && this.isOpenCall(update.toolCallId)
     const signal = this.tasks.apply(update, awaited)
     if (signal?.type === 'started') {
-      this.autoContinue.cliTurnStarted()
       if (turns.adopt(signal.taskId)) this.hooks.onAutonomousTurn?.(signal.reason)
     } else if (signal?.type === 'ended' && turns.adopted === signal.taskId) {
       turns.end({ type: 'turn-end', stopReason: signal.state === 'stopped' ? 'cancelled' : 'end_turn' })
-    } else if (signal?.type === 'finished' && signal.state !== 'stopped') {
-      // A stopped task was stopped by someone, who needs no telling.
-      this.autoContinue.taskEnded(signal.taskId)
     }
   }
 
@@ -112,30 +78,13 @@ export class BackgroundWork {
       this.returned = new Set([...this.returned, update.toolCallId])
       this.tasks.callReturned(update.toolCallId)
     }
-    const task = this.tasks.all.find((candidate) => candidate.toolCallId === update.toolCallId)
-    if (task === undefined) return false
-    const report = readTerminalReport(update._meta)
-    if (report === undefined) return true
-    const before = this.outputs.get(task.id) ?? { output: '' }
-    const exitCode = report.exitCode === undefined ? before.exitCode : report.exitCode
-    const next: TaskOutput = {
-      output: appendOutput(before.output, report),
-      ...(exitCode === undefined ? {} : { exitCode }),
-    }
-    const kept = this.tasks.all.map((known) => known.id)
-    this.outputs = new Map([...[...this.outputs].filter(([id]) => kept.includes(id)), [task.id, next]])
-    return true
+    return this.tasks.all.some((candidate) => candidate.toolCallId === update.toolCallId)
   }
 
   /** The turn in flight ended; whatever it left running is background work now. */
   turnEnded(): void {
     this.returned = new Set()
     this.tasks.releaseAll()
-  }
-
-  /** The user wrote, which lifts the cap on turns this starts in a row. */
-  userPrompted(): void {
-    this.autoContinue.userPrompted()
   }
 
   /**
@@ -177,41 +126,10 @@ export class BackgroundWork {
 
   /** The CLI is gone, and its background work with it. */
   stopAll(): void {
-    this.autoContinue.dispose()
     this.tasks.stopAll()
   }
 
   private isOpenCall(toolCallId: string | undefined): boolean {
     return toolCallId !== undefined && !this.returned.has(toolCallId)
-  }
-
-  private endedTask(taskId: string): EndedTask | undefined {
-    const task = this.tasks.list.find((candidate) => candidate.id === taskId)
-    if (task?.state !== 'completed' && task?.state !== 'failed') return undefined
-    const output = this.outputs.get(taskId)
-    return {
-      id: task.id,
-      name: task.name,
-      state: task.state,
-      ...(output === undefined ? {} : { output: output.output }),
-      ...(output?.exitCode === undefined ? {} : { exitCode: output.exitCode }),
-    }
-  }
-
-  /**
-   * Run a turn of this plugin's, woken in the harness first: a prompt nothing reads would
-   * leave its output to surface in the user's next turn.
-   */
-  private startOwnTurn(prompt: string, reason: string): boolean {
-    if (this.hooks.target() === undefined || this.hooks.turns.busy) return false
-    if (this.hooks.onAutonomousTurn?.(reason) !== true) return false
-    this.hooks.turns.submit({ ids: [], blocks: [{ type: 'text', text: prompt }] })
-    return true
-  }
-
-  private async steer(prompt: string): Promise<boolean> {
-    const where = this.hooks.target()
-    if (where === undefined || !this.hooks.steers() || !this.hooks.turns.active) return false
-    return (await where.transport.steer(where.acpSessionId, [{ type: 'text', text: prompt }])) === 'injected'
   }
 }
