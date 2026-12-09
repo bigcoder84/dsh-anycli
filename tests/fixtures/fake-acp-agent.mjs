@@ -24,6 +24,9 @@
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
 //   STATUS         like Grok Build, report the context window on its status line, to a client
 //                  that asked for `x.ai/statusLine`
+// WHICH SPEED and STATUS take a trailing tag, so a scenario can find its own session by it.
+// Started with --grok it answers as Grok Build does: its fast mode is `fast`, valued by the
+// strings `true` and `false` under no category, and it reports no modes of its own.
 //   anything else  echo the prompt
 // Every turn reports the same token usage, as real CLIs do; the plugin does not forward it.
 import { writeFileSync } from 'node:fs'
@@ -40,7 +43,9 @@ let currentMode = 'default'
 // Like codex-acp: the option exists only while the model has a fast tier, and a turn on a
 // model without one runs at normal speed whatever was picked.
 const FAST_MODELS = new Set(['fake-small'])
-let fastMode = 'off'
+const GROK = process.argv.includes('--grok')
+const FAST_OFF = GROK ? 'false' : 'off'
+let fastMode = FAST_OFF
 const TURN_USAGE = { totalTokens: 1200, inputTokens: 150, outputTokens: 50, cachedReadTokens: 1000 }
 const configOptions = () => [
   {
@@ -54,34 +59,49 @@ const configOptions = () => [
       { value: 'fake-large', name: 'Fake Large' },
     ],
   },
-  {
-    id: 'mode',
-    name: 'Mode',
-    category: 'mode',
-    type: 'select',
-    currentValue: currentMode,
-    options: [
-      { value: 'default', name: 'Default' },
-      { value: 'plan', name: 'Plan' },
-    ],
-  },
-  ...(FAST_MODELS.has(currentModel)
-    ? [
+  ...(GROK
+    ? []
+    : [
         {
-          id: 'fast-mode',
-          name: 'Fast mode',
-          description: '1.5x speed, increased usage',
-          category: 'speed',
+          id: 'mode',
+          name: 'Mode',
+          category: 'mode',
           type: 'select',
-          currentValue: fastMode,
+          currentValue: currentMode,
           options: [
-            { value: 'off', name: 'Off' },
-            { value: 'on', name: 'On' },
+            { value: 'default', name: 'Default' },
+            { value: 'plan', name: 'Plan' },
           ],
         },
-      ]
-    : []),
+      ]),
+  ...(FAST_MODELS.has(currentModel) ? [GROK ? grokFastOption() : codexFastOption()] : []),
 ]
+function codexFastOption() {
+  return {
+    id: 'fast-mode',
+    name: 'Fast mode',
+    description: '1.5x speed, increased usage',
+    category: 'speed',
+    type: 'select',
+    currentValue: fastMode,
+    options: [
+      { value: 'off', name: 'Off' },
+      { value: 'on', name: 'On' },
+    ],
+  }
+}
+function grokFastOption() {
+  return {
+    id: 'fast',
+    name: 'Speed',
+    type: 'select',
+    currentValue: fastMode,
+    options: [
+      { value: 'false', name: 'Standard' },
+      { value: 'true', name: 'Fast' },
+    ],
+  }
+}
 const waiting = new Map()
 let nextRequestId = 1000
 let nextToolId = 1
@@ -486,13 +506,13 @@ function reportStatus(sessionId) {
 }
 
 function runPrompt(sessionId, text) {
-  if (text.trim() === 'STATUS') {
+  if (/^STATUS\b/.test(text.trim())) {
     reportStatus(sessionId)
     say(sessionId, 'status')
     return 'end_turn'
   }
-  if (text.trim() === 'WHICH SPEED') {
-    say(sessionId, `fast=${FAST_MODELS.has(currentModel) ? fastMode : 'off'}`)
+  if (/^WHICH SPEED\b/.test(text.trim())) {
+    say(sessionId, `fast=${FAST_MODELS.has(currentModel) ? fastMode : FAST_OFF}`)
     return 'end_turn'
   }
   if (text.trim() === 'WHICH MODEL') {
@@ -566,7 +586,7 @@ async function handleRequest({ id, method, params }) {
     case 'session/set_config_option':
       if (params.configId === 'model') currentModel = params.value
       if (params.configId === 'mode') currentMode = params.value
-      if (params.configId === 'fast-mode') fastMode = params.value
+      if (params.configId === 'fast-mode' || params.configId === 'fast') fastMode = params.value
       return respond(id, { configOptions: configOptions() })
     case '_session/async_task/stop':
       return stopTask(id, params)

@@ -28,6 +28,8 @@ const {
   closeSettings,
 } = await openHarness()
 const FAKE = 'Fake CLI'
+/** The fake CLI started to answer as Grok Build does; see fake-acp-agent.mjs. */
+const FAKE_GROK = 'Fake Grok'
 const FAILED_PROMPT = 'CRASH before restart'
 const inWorkspace = (file) => join(WORKSPACE, file)
 const untilText = (text, timeout) => until(async () => (await bodyText()).includes(text), `text "${text}"`, timeout)
@@ -45,6 +47,19 @@ const modeOption = (name) =>
 const speedToggle = () => pickerPopover().getByRole('button', { name: /^(开启快速模式|快速模式已开启)/ })
 const speedPressed = async () => (await speedToggle().getAttribute('aria-pressed')) === 'true'
 const PENDING = '下一条消息发送时生效'
+/** The bolt's hint is the harness's tooltip, shown while the pointer rests on the bolt. */
+async function speedHint() {
+  await page.mouse.move(0, 0)
+  await speedToggle().hover()
+  const tip = page.getByRole('tooltip').filter({ hasText: '快速模式' })
+  await tip
+    .first()
+    .waitFor({ timeout: 3000 })
+    .catch(() => {})
+  const text = (await tip.allInnerTexts()).join(' ')
+  await page.mouse.move(0, 0)
+  return text
+}
 /** Read an attribute of something in the picker, opening it and closing it again. */
 async function inPicker(read) {
   await openPicker()
@@ -299,19 +314,25 @@ await scenario('picker: a press elsewhere closes it', async () => {
 
 await scenario('picker: a press inside it keeps it open', async () => {
   await openPicker()
-  // The empty end of the tab row: inside the popover, on no control.
-  const box = await pickerPopover().boundingBox()
-  const x = box.x + box.width - 12
-  const y = box.y + 12
-  const onCard = await page.evaluate(
-    ([px, py]) => {
-      const hit = document.elementFromPoint(px, py)
-      return hit?.closest('[role="dialog"]') !== null && hit?.closest('button') === null
-    },
-    [x, y],
-  )
-  if (!onCard) throw new Error('the press would miss the popover')
-  await page.mouse.click(x, y)
+  // Somewhere on the card but on no control. The tab row fills up as CLIs are added, so the
+  // spot is looked for rather than assumed.
+  const spot = await pickerPopover().evaluate((card) => {
+    const box = card.getBoundingClientRect()
+    const free = (x, y) => {
+      const hit = document.elementFromPoint(x, y)
+      return (
+        hit !== null &&
+        card.contains(hit) &&
+        hit.closest('button, input, label, [role="tab"], [role="slider"], [role="switch"], [role^="menuitem"]') === null
+      )
+    }
+    for (let y = box.top + 4; y < box.bottom - 2; y += 6) {
+      for (let x = box.left + 4; x < box.right - 2; x += 6) if (free(x, y)) return { x, y }
+    }
+    return null
+  })
+  if (spot === null) throw new Error('the popover has no spot off its controls')
+  await page.mouse.click(spot.x, spot.y)
   await sleep(250)
   if (!(await pickerPopover().isVisible())) throw new Error('the press closed the picker')
   await closePicker()
@@ -416,7 +437,7 @@ await scenario('fast mode: a pick made before the CLI runs reaches its first tur
   if (await speedPressed()) throw new Error('fast mode should start off')
   await speedToggle().click()
   await until(speedPressed, 'the bolt to show the pick')
-  const pending = (await speedToggle().getAttribute('title')) ?? ''
+  const pending = await speedHint()
   if (!pending.includes(PENDING)) throw new Error(`pending hint: ${pending}`)
   await shot('fast-mode-pending')
   await closePicker()
@@ -425,10 +446,7 @@ await scenario('fast mode: a pick made before the CLI runs reaches its first tur
   await send('WHICH SPEED')
   await untilText('fast=on')
   await idle('WHICH SPEED')
-  await until(
-    () => inPicker(async () => !((await speedToggle().getAttribute('title')) ?? '').includes(PENDING)),
-    'the pick to be confirmed',
-  )
+  await until(() => inPicker(async () => !(await speedHint()).includes(PENDING)), 'the pick to be confirmed')
 })
 
 // Fast mode belongs to the model: once a turn has moved the CLI to one without a fast tier,
@@ -439,6 +457,55 @@ await scenario('fast mode: a model without a fast tier takes the bolt away', asy
   await untilText('fast=off')
   await idle('WHICH SPEED', 2)
   await until(() => inPicker(async () => (await speedToggle().count()) === 0), 'the bolt to go')
+})
+
+// Grok Build values its fast mode by the strings true and false; the bolt sends back whichever
+// the CLI reported, before the CLI runs and while it does.
+await scenario('grok fast mode: the bolt sends the CLI’s own true and false', async () => {
+  await newCliSession(FAKE_GROK)
+  await until(() => inPicker(async () => (await speedToggle().count()) > 0), 'the fast-mode bolt', 30_000)
+  await openPicker()
+  if (await speedPressed()) throw new Error('fast mode should start off')
+  await speedToggle().click()
+  await until(speedPressed, 'the bolt to show the pick')
+  await closePicker()
+  await send('WHICH SPEED grok')
+  await untilText('fast=true')
+  await idle('WHICH SPEED grok')
+  await openPicker()
+  await speedToggle().click()
+  await until(async () => !(await speedPressed()), 'the bolt to turn off')
+  await closePicker()
+  await send('WHICH SPEED grok again')
+  await untilText('fast=false')
+  await idle('WHICH SPEED grok', 2)
+})
+
+// The access mode is DSH's stance for sessions DSH runs and never decides what a CLI does, so
+// it steps aside on a CLI that reports no modes of its own too, and comes back off the CLI.
+await scenario('access: a CLI that reports no modes still hides the access control', async () => {
+  await newCliSession(FAKE_GROK)
+  await until(async () => (await modelTrigger().getAttribute('data-cli-session')) !== null, 'the CLI session')
+  if ((await page.getByRole('button', { name: /^访问模式/ }).count()) !== 0)
+    throw new Error('the access control is still in the row')
+  if (await inPicker(async () => (await modeRow().count()) > 0)) throw new Error('a CLI mode row with no modes')
+  await shot('access-hidden')
+  await chooseCli('DeepSeek')
+  await until(
+    async () => (await page.getByRole('button', { name: /^访问模式/ }).count()) > 0,
+    'the access control back',
+  )
+})
+
+// Grok Build reports its context only on its status line, which the plugin asks for; the meter
+// under the input shows it as it shows any other CLI's.
+await scenario('context: a status line fills the context meter', async () => {
+  await newCliSession(FAKE_GROK)
+  await send('STATUS grok')
+  await idle('STATUS grok')
+  const meter = page.getByRole('button', { name: '上下文已用 16%' })
+  await until(() => meter.isVisible(), 'the context meter at 16%')
+  await shot('context-status-line')
 })
 
 // A PTC session runs the CLI through run_code; nothing refuses a CLI outright any more.
@@ -641,11 +708,16 @@ await scenario('settings: the CLI list orders the picker tabs and hides what is 
     await openAnycliSettings()
     await until(() => missingSwitch.isVisible(), 'CLI list on the settings page')
   }
+  // A switch turns once the plugin has stored it, which can wait on the version checks the list
+  // runs each time it opens, so it is read only after it has turned.
+  const switched = (on) =>
+    until(async () => (await missingSwitch.getAttribute('aria-checked')) === String(on), `Missing CLI switched ${on}`)
   await openSettings()
   const before = await rows()
   const lastName = before.at(-1)
   await page.getByRole('button', { name: `调整 ${lastName} 的顺序` }).press('ArrowUp')
   await missingSwitch.click()
+  await switched(false)
   const arranged = await rows()
   if (arranged.at(-2) !== lastName) throw new Error(`rows after moving: ${arranged.join()}`)
   const expected = await shownRows()
@@ -664,6 +736,7 @@ await scenario('settings: the CLI list orders the picker tabs and hides what is 
     await page.keyboard.press('Escape')
     await openSettings()
     await missingSwitch.click()
+    await switched(true)
     await page.getByRole('button', { name: `调整 ${lastName} 的顺序` }).press('ArrowDown')
     restored = await rows()
     // Closed even when the check above failed, so the next scenario is not stuck behind the dialog.

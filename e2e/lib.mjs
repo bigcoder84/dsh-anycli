@@ -24,14 +24,19 @@ async function launch() {
   return chromium.launch({ headless: true, ...(executablePath === undefined ? {} : { executablePath }) })
 }
 
+/**
+ * Step through the first-run dialogs a fresh home opens with. A step can show its button
+ * disabled while it loads, or swap it for the next step's, so a button is pressed only once it
+ * can be, and one that never can is left for the scenarios to report rather than ending the run.
+ */
 async function dismissDialogs(page) {
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const button = page
       .locator('[role=presentation]')
       .getByRole('button', { name: /继续|开始|知道了|完成|跳过/ })
       .first()
     if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
+    if (await button.isEnabled().catch(() => false)) await button.click({ timeout: 5000 }).catch(() => {})
     await page.waitForTimeout(500)
   }
 }
@@ -210,6 +215,28 @@ export async function openHarness() {
     if (await settingsDialog().isVisible()) throw new Error('the settings dialog did not close')
   }
 
+  /**
+   * A failed scenario can stop with the settings dialog or the picker still open, which would
+   * cover the controls every later scenario starts from. Close them, ignoring what is not open.
+   */
+  async function clearOverlays() {
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press('Escape').catch(() => {})
+      await sleep(250)
+    }
+    if (
+      await settingsDialog()
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await settingsDialog()
+        .getByRole('button', { name: '关闭' })
+        .click()
+        .catch(() => {})
+      await sleep(300)
+    }
+  }
+
   const results = []
   async function scenario(name, run) {
     const before = errors.length
@@ -220,6 +247,7 @@ export async function openHarness() {
     } catch (error) {
       results.push(['FAIL', name, String(error.message).slice(0, 300)])
       await shot(`fail-${name.split(':')[0]}`)
+      await clearOverlays()
     }
   }
 

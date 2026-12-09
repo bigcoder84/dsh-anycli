@@ -424,6 +424,7 @@ pnpm run typecheck
 ```sh
 export DSH_REPO=/path/to/deepseek-harness
 export CHROMIUM_PATH=/path/to/chromium   # Playwright 自带的浏览器版本不匹配时才需要
+# DEEPSEEK_API_KEY 不用设：没设时启动脚本填一个占位值，让 DeepSeek 列出模型；场景只看它的标签，不给它发消息
 
 e2e/start-server.sh &             # 另开一个终端也可以
 node e2e/fake-cli.mjs             # 脚本化的假 CLI，结果确定

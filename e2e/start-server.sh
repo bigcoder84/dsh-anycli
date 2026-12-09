@@ -26,6 +26,9 @@ run_dsh() {
 
 export DSH_HOME="$E2E_ROOT/home"
 export DSH_TELEMETRY_DISABLED=1
+# DeepSeek lists its models only with a key, and some scenarios look for its tab in the
+# picker. None of them sends DeepSeek a message, so a placeholder does; a real key works too.
+export DEEPSEEK_API_KEY="${DEEPSEEK_API_KEY:-e2e-placeholder}"
 
 if [[ "${1:-}" != "--keep" ]]; then
   rm -rf "$E2E_ROOT"
@@ -87,6 +90,10 @@ cat > "$E2E_ROOT/e2e.patch.yml" <<YAML
         name: Fake CLI
         command: node
         args: ['$PLUGIN_DIR/tests/fixtures/fake-acp-agent.mjs']
+      - id: fake-grok
+        name: Fake Grok
+        command: node
+        args: ['$PLUGIN_DIR/tests/fixtures/fake-acp-agent.mjs', '--grok']
       - id: missing
         name: Missing CLI
         command: dsh-anycli-no-such-command
