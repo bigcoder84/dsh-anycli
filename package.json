@@ -1,7 +1,7 @@
 {
   "name": "dsh-anycli",
   "version": "1.0.1",
-  "description": "在 DeepSeek Harness 里直接使用 Claude Code, Kimi, Codex, PI, OMP 等 Agent CLI",
+  "description": "在 DeepSeek Harness 里直接使用 Claude Code, Kimi, Codex, Grok Build, PI, OMP 等 Agent CLI",
   "icon": "./assets/logo.svg",
   "license": "MIT",
   "repository": {
@@ -44,6 +44,7 @@
     "claude-code",
     "kimi",
     "codex",
+    "grok-build",
     "opencode"
   ],
   "scripts": {

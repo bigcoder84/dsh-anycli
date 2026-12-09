@@ -4,7 +4,7 @@
 
 # DSH AnyCLI
 
-**在 DeepSeek Harness 里直接使用 Claude Code、Kimi、Codex、PI、OMP 等 Agent CLI**
+**在 DeepSeek Harness 里直接使用 Claude Code、Kimi、Codex、Grok Build、PI、OMP 等 Agent CLI**
 
 [![CI][ci-shield]][ci-link] [![Coverage][coverage-shield]][coverage-link] [![License][license-shield]][license-link] ![DSH][dsh-shield]
 

@@ -53,5 +53,14 @@ export const V1_0_2: ReleaseNote = {
         },
       ],
     },
+    {
+      heading: '🔧 维护',
+      items: [
+        {
+          title: '插件简介加上 Grok Build',
+          text: '插件列表和安装弹窗里的简介现在写的是「在 DeepSeek Harness 里直接使用 Claude Code, Kimi, Codex, Grok Build, PI, OMP 等 Agent CLI」。',
+        },
+      ],
+    },
   ],
 }
