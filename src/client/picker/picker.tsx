@@ -186,7 +186,11 @@ function usePickerState(props: PickerInjected) {
   }, [load])
   const provider = real.current?.provider
   const cli = isCliRoute(provider) ? provider : undefined
-  const settings = useCliSettings(props.modes, cli, { started, running, model: real.current?.model })
+  const catalog = real.groups
+    .find((group) => group.id === cli)
+    ?.models.map((model) => model.id)
+    .join('\u0000')
+  const settings = useCliSettings(props.modes, cli, { started, running, model: real.current?.model, catalog })
   const team = useTeam(props.useProjection)
   const actions = usePickerActions({ ...props, state, settling, models, team: props.team })
   useRememberSelection(real.current, pickerTabs(real, prefs).currentId, props.lastSelections)

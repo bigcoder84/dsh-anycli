@@ -28,6 +28,11 @@ export interface SettingsSession {
   readonly running: boolean
   /** The model selected; a new one can change what the route answers, the fast mode above all. */
   readonly model: string | undefined
+  /**
+   * The CLI's models as the menu lists them, in one string. The probe that lists them learns
+   * their fast modes too, so a list that changes may come with a fast mode the last read missed.
+   */
+  readonly catalog?: string | undefined
 }
 
 export interface CliSettings {
@@ -46,7 +51,12 @@ function inEffect(reply: ModeReply | undefined, setting: 'mode' | 'speed'): stri
   return setting === 'mode' ? (reply?.pending ?? reply?.modes?.current) : (reply?.speedPending ?? reply?.speed?.current)
 }
 
-function useReading(api: ModeApi | undefined, provider: string | undefined, model: string | undefined) {
+function useReading(
+  api: ModeApi | undefined,
+  provider: string | undefined,
+  model: string | undefined,
+  catalog: string | undefined,
+) {
   const [reply, setReply] = useState<ModeReply | undefined>()
   useEffect(() => {
     if (api === undefined || provider === undefined) {
@@ -65,8 +75,9 @@ function useReading(api: ModeApi | undefined, provider: string | undefined, mode
     return () => {
       current = false
     }
-    // A new model can change what the route answers, the fast mode above all.
-  }, [api, provider, model])
+    // A new model can change what the route answers, the fast mode above all, and so can a
+    // catalog that has learned more since the last read.
+  }, [api, provider, model, catalog])
   const refresh = useCallback(() => {
     if (api === undefined || provider === undefined) return
     api.read(provider, model).then(setReply, () => {
@@ -119,9 +130,9 @@ function usePollWhilePending(reply: ModeReply | undefined, started: boolean, ref
 export function useCliSettings(
   api: ModeApi | undefined,
   provider: string | undefined,
-  { started, running, model }: SettingsSession,
+  { started, running, model, catalog }: SettingsSession,
 ): CliSettings {
-  const { reply, setReply, refresh } = useReading(api, provider, model)
+  const { reply, setReply, refresh } = useReading(api, provider, model, catalog)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<SettingsFailure | undefined>()
   useRefreshAfterTurn(running, refresh)

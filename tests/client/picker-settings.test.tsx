@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ModeApi, ModeReply } from '../../src/client/mode-api.ts'
 import { SETTINGS_POLL_MS, SETTINGS_POLL_TRIES } from '../../src/client/picker/use-cli-settings.ts'
 import {
+  CODEX_GROUP,
   CODEX_SELECTION,
   CODEX_STATE,
   HARNESS_STATE,
@@ -319,6 +320,22 @@ describe('reading the settings again', () => {
       expect(h.read).toHaveBeenCalledTimes(1)
     })
     h.directory.set({ ...CODEX_STATE, current: { provider: 'cli-codex', model: 'gpt-6-luna' } })
+    await vi.waitFor(() => {
+      expect(h.read).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // The probe that lists a CLI's models learns their fast modes too, after the picker first read.
+  it("reads again once the CLI's model list changes", async () => {
+    const h = renderPicker({ reply: SETTINGS })
+    await vi.waitFor(() => {
+      expect(h.read).toHaveBeenCalledTimes(1)
+    })
+    const probed = { ...CODEX_GROUP, models: [...CODEX_GROUP.models, { id: 'gpt-6-astra', name: 'GPT-6 Astra' }] }
+    h.directory.set({
+      ...CODEX_STATE,
+      groups: CODEX_STATE.groups.map((group) => (group.id === 'cli-codex' ? probed : group)),
+    })
     await vi.waitFor(() => {
       expect(h.read).toHaveBeenCalledTimes(2)
     })
