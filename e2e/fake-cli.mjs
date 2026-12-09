@@ -498,8 +498,8 @@ await scenario('access: a CLI that reports no modes still hides the access contr
 })
 
 // Grok Build reports no permission mode; the plugin offers its always-approve as a CLI mode. A
-// pick made before the CLI runs reaches its first turn, the button warns while it is on, and a
-// pick made between turns applies at once.
+// pick made before the CLI runs reaches its first turn, the button warns while it is on, a new
+// session starts on it, and a pick made between turns applies at once.
 await scenario('grok always-approve: the CLI mode row turns approvals off and on', async () => {
   await newCliSession(FAKE_GROK)
   await until(() => inPicker(async () => (await modeRow().count()) > 0), 'the CLI mode row', 30_000)
@@ -521,6 +521,17 @@ await scenario('grok always-approve: the CLI mode row turns approvals off and on
   await idle('WRITE yolo.txt')
   if (!existsSync(inWorkspace('yolo.txt'))) throw new Error('not written under always-approve')
   if ((await bodyText()).includes('等待审批')) throw new Error('asked although always-approve was on')
+  // A new session starts on the mode last picked for its CLI, and the row shows the button's dot.
+  await newCliSession(FAKE_GROK)
+  await until(async () => ((await modelTrigger().getAttribute('aria-label')) ?? '').includes('始终批准'), 'the recall')
+  await openPicker()
+  if (!((await modeRow().getAttribute('title')) ?? '').includes('不再请求审批'))
+    throw new Error('the row hides the dot')
+  await closePicker()
+  await send('WRITE recalled.txt')
+  await idle('WRITE recalled.txt')
+  if (!existsSync(inWorkspace('recalled.txt'))) throw new Error('not written under the recalled mode')
+  if ((await bodyText()).includes('等待审批')) throw new Error('the recalled always-approve was not sent')
   await openPicker()
   await modeRow().click()
   await modeOption('询问').click()

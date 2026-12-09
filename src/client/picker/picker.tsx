@@ -21,7 +21,7 @@ import { menuModels } from '../menu-models.ts'
 import type { ModeApi } from '../mode-api.ts'
 import type { OpenPluginPage } from '../plugin-page.ts'
 import type { SessionFacts } from '../session-facts.ts'
-import { useRemoved, useRunning, useStarted } from '../session-facts.ts'
+import { useBlank, useRemoved, useRunning, useStarted } from '../session-facts.ts'
 import { useStore } from '../store.ts'
 import type { Store } from '../store.ts'
 import { hasUpdateDot } from '../update-notice.ts'
@@ -190,7 +190,9 @@ function usePickerState(props: PickerInjected) {
     .find((group) => group.id === cli)
     ?.models.map((model) => model.id)
     .join('\u0000')
-  const settings = useCliSettings(props.modes, cli, { started, running, model: real.current?.model, catalog })
+  const blank = useBlank(props.session)
+  const session = { started, blank, running, model: real.current?.model, catalog }
+  const settings = useCliSettings(props.modes, cli, session, props.lastSelections)
   const team = useTeam(props.useProjection)
   const actions = usePickerActions({ ...props, state, settling, models, team: props.team })
   useRememberSelection(real.current, pickerTabs(real, prefs).currentId, props.lastSelections)

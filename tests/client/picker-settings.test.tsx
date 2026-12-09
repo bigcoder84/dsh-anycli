@@ -9,6 +9,7 @@
 
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LAST_MODES_STORAGE_KEY } from '../../src/client/last-selections.ts'
 import type { ModeApi, ModeReply } from '../../src/client/mode-api.ts'
 import { SETTINGS_POLL_MS, SETTINGS_POLL_TRIES } from '../../src/client/picker/use-cli-settings.ts'
 import {
@@ -297,6 +298,88 @@ describe("the CLI's own mode", () => {
     await openPicker(h)
     expect(h.read).not.toHaveBeenCalled()
     expect(trigger().hasAttribute('data-cli-session')).toBe(false)
+  })
+})
+
+// The dot on the button says a mode runs without approvals; the row and menu say it where the mode is picked.
+describe('a mode without the usual approvals', () => {
+  const RISKY = { ...SETTINGS, modes: { ...MODES, current: 'full-access' } }
+
+  it('carries the same dot, and says what it means, in the CLI mode row and its menu', async () => {
+    const h = renderPicker({ reply: RISKY })
+    await openPicker(h)
+    await vi.waitFor(() => {
+      expect(modeRow().querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('这个模式下 CLI 不再请求审批')
+    })
+    expect(modeRow().getAttribute('title')).toBe('CLI 模式：Full Access，这个模式下 CLI 不再请求审批')
+    await h.user.click(modeRow())
+    const marked = screen
+      .getAllByRole('menuitemradio')
+      .filter((item) => item.querySelector('[role="img"]') !== null)
+      .map((item) => item.textContent)
+    expect(marked).toEqual(['Full Access'])
+  })
+
+  it('shows no dot in the row for an ordinary mode', async () => {
+    const h = renderPicker({ reply: SETTINGS })
+    await openPicker(h)
+    await vi.waitFor(() => {
+      expect(modeRow().textContent).toContain('Agent')
+    })
+    expect(modeRow().querySelector('[role="img"]')).toBeNull()
+    expect(modeRow().getAttribute('title')).toBeNull()
+  })
+})
+
+// A new session starts on the mode last picked for its CLI; a session that has begun keeps its own.
+describe('the mode remembered for each CLI', () => {
+  const REMEMBERED = { [LAST_MODES_STORAGE_KEY]: JSON.stringify({ 'cli-codex': 'read-only' }) }
+
+  it('starts a new session on the mode last picked for its CLI', async () => {
+    const h = renderPicker({ reply: SETTINGS, session: { blank: true }, storage: REMEMBERED })
+    await vi.waitFor(() => {
+      expect(h.write).toHaveBeenCalledWith('cli-codex', 'read-only', 'mode', 'gpt-6-sol')
+    })
+    expect(h.write).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a session that has begun, or has not said whether it has, on its own mode', async () => {
+    for (const session of [{ blank: false }, {}]) {
+      const h = renderPicker({ reply: SETTINGS, session, storage: REMEMBERED })
+      await vi.waitFor(() => {
+        expect(h.read).toHaveBeenCalled()
+      })
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(h.write).not.toHaveBeenCalled()
+      cleanup()
+    }
+  })
+
+  it('sends nothing when the new session is already on it, or the CLI no longer offers it', async () => {
+    for (const mode of ['auto', 'turbo']) {
+      const storage = { [LAST_MODES_STORAGE_KEY]: JSON.stringify({ 'cli-codex': mode }) }
+      const h = renderPicker({ reply: SETTINGS, session: { blank: true }, storage })
+      await vi.waitFor(() => {
+        expect(h.read).toHaveBeenCalled()
+      })
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(h.write).not.toHaveBeenCalled()
+      cleanup()
+    }
+  })
+
+  it('remembers the mode the user picks, for the next new session', async () => {
+    const h = renderPicker({ reply: SETTINGS, write: () => Promise.resolve({ ...SETTINGS, pending: 'read-only' }) })
+    await openPicker(h)
+    await h.user.click(await screen.findByRole('button', { name: /CLI 模式/ }))
+    await h.user.click(screen.getByRole('menuitemradio', { name: 'Read Only' }))
+    await vi.waitFor(() => {
+      expect(JSON.parse(h.storage.get(LAST_MODES_STORAGE_KEY) ?? '{}')).toEqual({ 'cli-codex': 'read-only' })
+    })
   })
 })
 

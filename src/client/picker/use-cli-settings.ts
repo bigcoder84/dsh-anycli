@@ -2,11 +2,13 @@
  * The CLI's own settings in the picker, its mode and its fast mode, read from the plugin's
  * mode route and written back in the CLI's own ids. A name read once would go stale as soon
  * as the CLI changed it, so it is read again when a turn ends and when the model changes,
- * and asked for a while when a pick waits for the CLI to take it.
+ * and asked for a while when a pick waits for the CLI to take it. A mode the user picks is
+ * remembered per CLI, and a new session of that CLI starts on it.
  * @module dsh-anycli/client/picker/use-cli-settings
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { LastSelections } from '../last-selections.ts'
 import type { ModeApi, ModeReply } from '../mode-api.ts'
 
 /** How often to ask again while a pick waits for the CLI to take it. */
@@ -25,6 +27,8 @@ export interface SettingsFailure {
 export interface SettingsSession {
   /** False before the first message, when there is no CLI process to change yet. */
   readonly started: boolean
+  /** Known to have no message yet; only such a session starts on the remembered mode. */
+  readonly blank?: boolean
   readonly running: boolean
   /** The model selected; a new one can change what the route answers, the fast mode above all. */
   readonly model: string | undefined
@@ -46,6 +50,9 @@ export interface CliSettings {
   readonly refresh: () => void
 }
 
+/** Remembered CLI modes; see `last-selections.ts`. */
+export type ModeMemory = Pick<LastSelections, 'rememberMode' | 'modeFor'>
+
 const textOf = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason))
 
 /** What the CLI is on for one setting, counting a pick it has not taken yet. */
@@ -59,19 +66,27 @@ function useReading(
   model: string | undefined,
   catalog: string | undefined,
 ) {
-  const [reply, setReply] = useState<ModeReply | undefined>()
+  const [read, setRead] = useState<{ readonly provider: string; readonly reply: ModeReply } | undefined>()
+  // An answer about the CLI the picker showed before is not about this one.
+  const reply = read?.provider === provider ? read?.reply : undefined
+  const setReply = useCallback(
+    (next: ModeReply) => {
+      if (provider !== undefined) setRead({ provider, reply: next })
+    },
+    [provider],
+  )
   useEffect(() => {
     if (api === undefined || provider === undefined) {
-      setReply(undefined)
+      setRead(undefined)
       return undefined
     }
     let current = true
     api.read(provider, model).then(
       (next) => {
-        if (current) setReply(next)
+        if (current) setRead({ provider, reply: next })
       },
       () => {
-        if (current) setReply(undefined)
+        if (current) setRead(undefined)
       },
     )
     return () => {
@@ -85,8 +100,43 @@ function useReading(
     api.read(provider, model).then(setReply, () => {
       /* keep the last answer; the picker is still usable */
     })
-  }, [api, provider, model])
+  }, [api, provider, model, setReply])
   return { reply, setReply, refresh }
+}
+
+/** Where a remembered mode goes, and what the CLI's settings are now. */
+interface RememberTarget {
+  readonly api: ModeApi | undefined
+  readonly provider: string | undefined
+  readonly model: string | undefined
+  readonly reply: ModeReply | undefined
+  readonly setReply: (reply: ModeReply) => void
+}
+
+/**
+ * Start a new session on the mode last picked for its CLI, as a pick made before the CLI
+ * starts, which goes out with the first message. Only a session known to be blank, and only
+ * once per CLI: a session that has begun keeps its own mode, and a remembered mode the CLI no
+ * longer offers is left alone.
+ * @param memory - the remembered modes, absent where nothing is kept.
+ * @param blank - whether the session is known to have no message yet.
+ * @param target - the route, the model selected and the settings as last read.
+ */
+function useRememberedMode(memory: ModeMemory | undefined, blank: boolean, target: RememberTarget): void {
+  const { api, provider, model, reply, setReply } = target
+  const tried = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const modes = reply?.modes
+    if (memory === undefined || api === undefined || provider === undefined || !blank || modes === undefined) return
+    if (tried.current.has(provider)) return
+    tried.current = new Set([...tried.current, provider])
+    const wanted = memory.modeFor(provider)
+    if (wanted === undefined || wanted === inEffect(reply, 'mode')) return
+    if (!modes.options.some((option) => option.value === wanted)) return
+    api.write(provider, wanted, 'mode', model).then(setReply, () => {
+      // The CLI's own mode stays; the next mode the user picks is remembered instead.
+    })
+  }, [memory, api, provider, model, blank, reply, setReply])
 }
 
 /**
@@ -142,14 +192,17 @@ function usePollWhilePending(reply: ModeReply | undefined, started: boolean, ref
  * @param api - the mode route, absent where the harness offers none.
  * @param provider - the CLI route the session is on, or undefined off a CLI.
  * @param session - whether it started, whether a turn runs, and the model selected.
+ * @param memory - the modes remembered per CLI, absent where nothing is kept.
  * @returns the settings and a way to change them.
  */
 export function useCliSettings(
   api: ModeApi | undefined,
   provider: string | undefined,
-  { started, running, model, catalog }: SettingsSession,
+  { started, blank = false, running, model, catalog }: SettingsSession,
+  memory?: ModeMemory,
 ): CliSettings {
   const { reply, setReply, refresh } = useReading(api, provider, model, catalog)
+  useRememberedMode(memory, blank, { api, provider, model, reply, setReply })
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<SettingsFailure | undefined>()
   useRefreshAfterTurn(running, refresh)
@@ -161,6 +214,7 @@ export function useCliSettings(
       (next) => {
         setBusy(false)
         setReply(next)
+        if (setting === 'mode') memory?.rememberMode(provider, value)
       },
       (reason: unknown) => {
         setBusy(false)

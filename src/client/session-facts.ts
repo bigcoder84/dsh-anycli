@@ -48,6 +48,17 @@ export function useStarted(session: SessionFacts | undefined): boolean {
 }
 
 /**
+ * Whether the session is known to have no message yet. Unlike `!useStarted`, a session whose
+ * facts have not loaded is not counted, so nothing meant for a new session reaches one that
+ * merely has not shown its messages yet.
+ * @param session - its store, when the harness has one.
+ * @returns true only once the session is known to be blank.
+ */
+export function useBlank(session: SessionFacts | undefined): boolean {
+  return useFact(session, (facts) => facts.blank === true)
+}
+
+/**
  * Whether a turn is under way. A turn can change what the CLI reports about itself, such as
  * its mode or, after a model switch, whether it has a fast mode at all.
  * @param session - its store, when the harness has one.

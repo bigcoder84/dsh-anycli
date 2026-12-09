@@ -12,15 +12,19 @@ import type { ReactElement } from 'react'
 import { Button, Modal, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { NativeModes } from '../mode-api.ts'
 import { CheckIcon, ChevronIcon } from './picker-icons.tsx'
+import { isRiskyMode } from './picker-model.ts'
 import {
   PICKER_FOOTER_CLASS,
   PICKER_FOOTER_ROW_CLASS,
   PICKER_FOOTER_VALUE_CLASS,
   PICKER_OPTION_CLASS,
+  PICKER_RISK_CLASS,
 } from './picker-styles.ts'
 
 const MODE_LABEL = 'CLI 模式'
-const PENDING_HINT = '，下一条消息发送时生效'
+const PENDING_HINT = '下一条消息发送时生效'
+/** What the dot on the picker's button means, said where the mode it stands for is chosen. */
+const RISK_HINT = '这个模式下 CLI 不再请求审批'
 const TEAM_LABEL = '智能体团队协作'
 const TEAM_HINT = '通过共享任务板协调多个智能体的分工与进度，复杂任务表现更佳，token 开销也相应更高。'
 const CONFIRM_TITLE = '确认停用智能体团队协作？'
@@ -50,7 +54,7 @@ export function CliModeRow({ modes, pending, disabled, onChoose }: CliModeRowPro
         type="button"
         className={PICKER_FOOTER_ROW_CLASS}
         aria-expanded={open}
-        title={pending === undefined ? undefined : `${MODE_LABEL}：${name}${PENDING_HINT}`}
+        title={rowTitle({ value: shown, name }, pending !== undefined)}
         disabled={disabled}
         onClick={() => {
           setOpen(!open)
@@ -58,6 +62,7 @@ export function CliModeRow({ modes, pending, disabled, onChoose }: CliModeRowPro
       >
         <span>{MODE_LABEL}</span>
         <span className={PICKER_FOOTER_VALUE_CLASS}>
+          <RiskDot mode={{ value: shown, name }} />
           {name}
           <ChevronIcon direction="right" size={12} />
         </span>
@@ -78,12 +83,27 @@ export function CliModeRow({ modes, pending, disabled, onChoose }: CliModeRowPro
             >
               <CheckIcon size={12} />
               {option.name}
+              <RiskDot mode={option} />
             </button>
           ))}
         </div>
       ) : null}
     </div>
   )
+}
+
+/** What hovering the row says: that the mode runs without approvals, and that a pick waits. */
+function rowTitle(mode: { readonly value: string; readonly name: string }, waiting: boolean): string | undefined {
+  const notes = [isRiskyMode(mode) ? RISK_HINT : undefined, waiting ? PENDING_HINT : undefined]
+  const said = notes.filter((note) => note !== undefined)
+  return said.length === 0 ? undefined : `${MODE_LABEL}：${mode.name}，${said.join('，')}`
+}
+
+/** The dot the picker's button shows for a mode that runs without approvals, beside that mode. */
+function RiskDot({ mode }: { readonly mode: { readonly value: string; readonly name: string } }): ReactElement | null {
+  return isRiskyMode(mode) ? (
+    <span className={PICKER_RISK_CLASS} role="img" title={RISK_HINT} aria-label={RISK_HINT} />
+  ) : null
 }
 
 export interface TeamRowProps {
