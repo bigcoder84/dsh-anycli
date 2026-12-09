@@ -59,12 +59,12 @@ export class NativeSettings {
 
   /**
    * Pick a value for one setting. Before the CLI has started there is nothing to change, so
-   * the pick waits for the first step.
+   * the pick waits for the first step, as one does that the CLI cannot take right now.
    * @param state - the setting to change.
    * @param value - a value exactly as the CLI reported it.
-   * @param where - the started session, or undefined before the CLI has started.
+   * @param where - the started session, or undefined to hold the pick for the next step.
    * @param signal - cancellation for the wait.
-   * @returns the setting as the CLI now reports it, or the known one when it has not started.
+   * @returns the setting as the CLI now reports it, or the known one when the pick is held.
    * @throws when the CLI never offered that value, or refuses the change.
    */
   async change(

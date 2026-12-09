@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
+import { ALWAYS_APPROVE_CONFIG_ID, alwaysApproveOption } from '../src/always-approve.ts'
 import type { CliModeList, CliModelList } from '../src/model-options.ts'
 import { collect, finishOf, setupWith, textOf, user } from './fixtures/cli-session-helpers.ts'
 
@@ -173,6 +174,73 @@ describe('CliSession switching mode', () => {
     await collect(session.stream({ messages: [user('1', 'hi')] }))
     fake.setConfigError = new Error('broken pipe')
     await expect(session.switchMode('plan')).rejects.toThrow(/OpenCode 无法切换到模式 plan：broken pipe/)
+  })
+})
+
+// Grok Build's always-approve reaches the session as a mode option the transport stands in
+// with; Grok ignores a switch sent while a turn runs, so a pick then waits for the next message.
+describe("CliSession with Grok Build's always-approve", () => {
+  it('holds a switch made during a turn until the next message', async () => {
+    const turnEnds = Promise.withResolvers<void>()
+    const { fake, session } = setupWith(
+      {},
+      async () => {
+        await turnEnds.promise
+        return 'end_turn' as const
+      },
+      end,
+    )
+    fake.configOptions = [modelOption, alwaysApproveOption(false)]
+    fake.setConfigResult = [modelOption, alwaysApproveOption(true)]
+    const first = collect(session.stream({ messages: [user('1', 'hi')] }))
+    await vi.waitFor(() => expect(fake.prompts).toHaveLength(1))
+    await expect(session.switchMode('yolo')).resolves.toMatchObject({ current: 'ask' })
+    expect(session.pendingMode).toBe('yolo')
+    expect(fake.setConfigCalls).toEqual([])
+    turnEnds.resolve()
+    await first
+    expect(fake.setConfigCalls).toEqual([])
+    await collect(session.stream({ messages: [user('1', 'hi'), user('2', 'go on')] }))
+    expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: ALWAYS_APPROVE_CONFIG_ID, value: 'yolo' }])
+    expect(session.modes).toMatchObject({ current: 'yolo' })
+    expect(session.pendingMode).toBeUndefined()
+  })
+
+  it('switches at once between turns', async () => {
+    const { fake, session } = setupWith({}, end)
+    fake.configOptions = [modelOption, alwaysApproveOption(false)]
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    fake.setConfigResult = [modelOption, alwaysApproveOption(true)]
+    await expect(session.switchMode('yolo')).resolves.toMatchObject({ current: 'yolo' })
+    expect(fake.setConfigCalls).toHaveLength(1)
+  })
+
+  // Another CLI's mode changes as soon as it is picked, as it always has.
+  it('leaves an ordinary mode to switch during a turn', async () => {
+    const turnEnds = Promise.withResolvers<void>()
+    const { fake, session } = setupWith({}, async () => {
+      await turnEnds.promise
+      return 'end_turn' as const
+    })
+    fake.configOptions = [modelOption, modeOption]
+    fake.setConfigResult = [{ ...modeOption, currentValue: 'plan' }]
+    const first = collect(session.stream({ messages: [user('1', 'hi')] }))
+    await vi.waitFor(() => expect(fake.prompts).toHaveLength(1))
+    await expect(session.switchMode('plan')).resolves.toMatchObject({ current: 'plan' })
+    expect(fake.setConfigCalls).toHaveLength(1)
+    turnEnds.resolve()
+    await first
+  })
+
+  // Grok reports the state when a turn starts and ends; the picker follows what it runs with.
+  it('shows the state Grok reports', async () => {
+    const { fake, session } = setupWith({}, (t) => {
+      t.update({ sessionUpdate: 'config_option_update', configOptions: [alwaysApproveOption(true)] })
+      return 'end_turn' as const
+    })
+    fake.configOptions = [modelOption, alwaysApproveOption(false)]
+    await collect(session.stream({ messages: [user('1', 'hi')] }))
+    expect(session.modes).toMatchObject({ configId: ALWAYS_APPROVE_CONFIG_ID, current: 'yolo' })
   })
 })
 

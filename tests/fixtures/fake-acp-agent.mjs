@@ -27,7 +27,12 @@
 // WHICH SPEED and STATUS take a trailing tag, so a scenario can find its own session by it.
 // Started with --grok it answers as Grok Build does: its fast mode is `fast`, valued by the
 // strings `true` and `false` under no category, it reports no modes of its own, and its
-// subagent runs in a session of its own that names the parent's call starting it.
+// subagent runs in a session of its own that names the parent's call starting it. It names an
+// `x.ai/` extension in its `initialize` answer, and takes always-approve as Grok does: as
+// `_meta.yoloMode` on session/new, load and resume, ignored for a session whose turn is
+// running, and reported as `yolo` on `_x.ai/sessions/changed` when a turn starts and ends.
+// While always-approve is on, WRITE writes without asking.
+//   WHICH APPROVAL report whether always-approve is on
 //   anything else  echo the prompt
 // Every turn reports the same token usage, as real CLIs do; the plugin does not forward it.
 import { writeFileSync } from 'node:fs'
@@ -111,6 +116,8 @@ let asyncTasks = false
 let nativeSubagents = false
 let formElicitation = false
 let statusLine = false
+// Sessions whose turn is running, which a Grok always-approve switch does not reach.
+let runningTurns = new Set()
 let nextTaskId = 1
 /** Running background tasks and follow-up turns, by task id, with how to stop each. */
 const tasks = new Map()
@@ -551,7 +558,23 @@ function reportStatus(sessionId) {
   send({ method: '_x.ai/session_notification', params: { sessionId, update } })
 }
 
+/** Grok Build's always-approve: set from a session request's `_meta`, kept when it says nothing. */
+function takeAlwaysApprove(sessionId, meta) {
+  if (!GROK || typeof meta?.yoloMode !== 'boolean' || runningTurns.has(sessionId)) return
+  sessions.set(sessionId, { ...sessions.get(sessionId), yolo: meta.yoloMode })
+}
+
+function reportSessionState(sessionId, activity) {
+  if (!GROK) return
+  const row = { sessionId, yolo: sessions.get(sessionId)?.yolo === true, activity }
+  send({ method: '_x.ai/sessions/changed', params: { upserted: [row], removed: [] } })
+}
+
 function runPrompt(sessionId, text) {
+  if (text.trim() === 'WHICH APPROVAL') {
+    say(sessionId, `yolo=${sessions.get(sessionId)?.yolo === true}`)
+    return 'end_turn'
+  }
   if (/^STATUS\b/.test(text.trim())) {
     reportStatus(sessionId)
     say(sessionId, 'status')
@@ -585,7 +608,9 @@ function runPrompt(sessionId, text) {
   const [command, argument] = text.trim().split(/\s+/)
   switch (command) {
     case 'WRITE':
-      return writeWithPermission(sessionId, argument)
+      return sessions.get(sessionId)?.yolo === true
+        ? writeWithoutAsking(sessionId, argument)
+        : writeWithPermission(sessionId, argument)
     case 'AUTO':
       return writeWithoutAsking(sessionId, argument)
     case 'READ':
@@ -619,15 +644,21 @@ async function handleRequest({ id, method, params }) {
         params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('nativeSubagentSessions') === true
       formElicitation = params.clientCapabilities?.elicitation?.form != null
       statusLine = params.clientCapabilities?._meta?.['x.ai/statusLine'] === true
-      return respond(id, { protocolVersion: 1, agentCapabilities: capabilities, authMethods: [] })
+      return respond(id, {
+        protocolVersion: 1,
+        agentCapabilities: GROK ? { ...capabilities, _meta: { 'x.ai/session/turns/list': true } } : capabilities,
+        authMethods: [],
+      })
     case 'session/new': {
       const sessionId = `fake-${sessions.size + 1}`
-      sessions.set(sessionId, { cwd: params.cwd })
+      sessions.set(sessionId, { cwd: params.cwd, yolo: false })
+      takeAlwaysApprove(sessionId, params._meta)
       return respond(id, { sessionId, configOptions: configOptions() })
     }
     case 'session/resume':
     case 'session/load':
-      sessions.set(params.sessionId, { cwd: params.cwd })
+      sessions.set(params.sessionId, { yolo: false, ...sessions.get(params.sessionId), cwd: params.cwd })
+      takeAlwaysApprove(params.sessionId, params._meta)
       return respond(id, { configOptions: configOptions() })
     case 'session/set_config_option':
       if (params.configId === 'model') currentModel = params.value
@@ -642,7 +673,11 @@ async function handleRequest({ id, method, params }) {
       return respond(id, {})
     case 'session/prompt': {
       const text = params.prompt.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(' ')
+      runningTurns = new Set([...runningTurns, params.sessionId])
+      reportSessionState(params.sessionId, 'working')
       const stopReason = await runPrompt(params.sessionId, text)
+      runningTurns = new Set([...runningTurns].filter((running) => running !== params.sessionId))
+      reportSessionState(params.sessionId, 'idle')
       const meta = text.includes('NOISE')
         ? {
             _meta: {

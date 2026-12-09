@@ -70,7 +70,7 @@ export class CliSettings {
   /**
    * Switch the CLI to one of its own modes; see `CliSession.switchMode`.
    * @param mode - the mode id, unchanged.
-   * @param where - the started session, or undefined before the CLI has started.
+   * @param where - the started session, or undefined to hold the pick for the next step.
    * @param signal - cancellation for the wait.
    * @returns the modes as the CLI now reports them, or the known list when it has not started.
    */

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { CreateElicitationRequest, SessionUpdate } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { openStdioTransport } from '../src/stdio-transport.ts'
+import { ALWAYS_APPROVE_CONFIG_ID, alwaysApproveOption } from '../src/always-approve.ts'
 import { CLIENT_EXTENSIONS_META } from '../src/client-extensions.ts'
 import type { AsyncTaskUpdate } from '../src/async-tasks.ts'
 import type { AcpTransport } from '../src/transport.ts'
@@ -109,6 +110,64 @@ describe('openStdioTransport', () => {
       .poll(() => updates, { timeout: 2000 })
       .toContainEqual({ sessionUpdate: 'usage_update', used: 43095, size: 272000 })
     await transport.dispose()
+  })
+
+  // Grok Build reports no permission mode; the transport offers its always-approve as one.
+  describe("Grok Build's always-approve", () => {
+    const grok = () => open([process.execPath, FAKE_AGENT, '--grok'])
+    const said = (updates: readonly SessionUpdate[]) =>
+      updates.flatMap((update) =>
+        update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text' ? [update.content.text] : [],
+      )
+
+    it('opens a session in ask and offers always-approve as a mode', async () => {
+      const { transport, updates, cwd } = grok()
+      await transport.initialize()
+      const { sessionId, configOptions } = await transport.newSession(cwd)
+      expect(configOptions).toContainEqual(alwaysApproveOption(false))
+      await transport.prompt(sessionId, text('WHICH APPROVAL'))
+      expect(said(updates)).toEqual(['yolo=false'])
+      await transport.dispose()
+    })
+
+    it('switches it by resuming the session, keeping the other options', async () => {
+      const { transport, updates, cwd } = grok()
+      await transport.initialize()
+      const { sessionId } = await transport.newSession(cwd)
+      const options = await transport.setConfigOption(sessionId, ALWAYS_APPROVE_CONFIG_ID, 'yolo')
+      expect(options).toContainEqual(alwaysApproveOption(true))
+      expect(options?.map(({ id }) => id)).toContain('model')
+      await transport.prompt(sessionId, text('WHICH APPROVAL'))
+      expect(said(updates)).toEqual(['yolo=true'])
+      // Grok reports the state as a turn starts and ends, read as the option it stands for.
+      expect(updates).toContainEqual({
+        sessionUpdate: 'config_option_update',
+        configOptions: [alwaysApproveOption(true)],
+      })
+      await transport.dispose()
+    })
+
+    // A reattached session would otherwise run as the user's Grok config says.
+    it('reattaches a session in ask too', async () => {
+      const { transport, updates, cwd } = grok()
+      await transport.initialize()
+      const { sessionId } = await transport.newSession(cwd)
+      await transport.setConfigOption(sessionId, ALWAYS_APPROVE_CONFIG_ID, 'yolo')
+      await expect(transport.resumeSession(sessionId, cwd)).resolves.toContainEqual(alwaysApproveOption(false))
+      await expect(transport.loadSession(sessionId, cwd)).resolves.toContainEqual(alwaysApproveOption(false))
+      await transport.prompt(sessionId, text('WHICH APPROVAL'))
+      expect(said(updates)).toEqual(['yolo=false'])
+      await transport.dispose()
+    })
+
+    it('offers nothing to a CLI without xAI extensions', async () => {
+      const { transport, cwd } = open()
+      await transport.initialize()
+      const { sessionId, configOptions } = await transport.newSession(cwd)
+      expect(configOptions?.map(({ id }) => id)).not.toContain(ALWAYS_APPROVE_CONFIG_ID)
+      await expect(transport.resumeSession(sessionId, cwd)).resolves.not.toContainEqual(alwaysApproveOption(false))
+      await transport.dispose()
+    })
   })
 
   it('asks for background work and reports it in order with the turn around it', async () => {

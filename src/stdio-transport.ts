@@ -7,7 +7,9 @@
 
 import { Readable, Writable } from 'node:stream'
 import { client, methods, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
+import type { LoadSessionRequest, ResumeSessionRequest } from '@agentclientprotocol/sdk'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
+import { AlwaysApproveSessions, SESSIONS_CHANGED_NOTIFICATION } from './always-approve.ts'
 import { ASYNC_TASK_STOP_METHOD, readAsyncTaskUpdate, readStopAnswer } from './async-tasks.ts'
 import { CLIENT_EXTENSIONS_META } from './client-extensions.ts'
 import { ASYNC_TASK_NOTIFICATION, relayExtensionUpdates, SUBAGENT_NOTIFICATION } from './extension-relay.ts'
@@ -181,8 +183,34 @@ function watchClose(child: SubprocessHandle, handlers: TransportHandlers): Until
     })
 }
 
-function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
-  return client({ name: 'dsh-anycli' })
+/** Grok Build's own notifications: its status line, and its sessions' always-approve. */
+function onXaiNotifications(
+  builder: ReturnType<typeof client>,
+  handlers: TransportHandlers,
+  approve: AlwaysApproveSessions,
+): ReturnType<typeof client> {
+  return builder
+    .onNotification(
+      STATUS_LINE_NOTIFICATION,
+      (params) => params,
+      ({ params }) => {
+        const status = readStatusLine(params)
+        if (status !== undefined) handlers.onUpdate(status.update, status.sessionId)
+        return Promise.resolve()
+      },
+    )
+    .onNotification(
+      SESSIONS_CHANGED_NOTIFICATION,
+      (params) => params,
+      ({ params }) => {
+        for (const { sessionId, update } of approve.reports(params)) handlers.onUpdate(update, sessionId)
+        return Promise.resolve()
+      },
+    )
+}
+
+function connectAgent(child: SubprocessHandle, handlers: TransportHandlers, approve: AlwaysApproveSessions) {
+  return onXaiNotifications(client({ name: 'dsh-anycli' }), handlers, approve)
     .onNotification(methods.client.session.update, ({ params }) => {
       handlers.onUpdate(params.update, params.sessionId)
       return Promise.resolve()
@@ -205,15 +233,6 @@ function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
         return Promise.resolve()
       },
     )
-    .onNotification(
-      STATUS_LINE_NOTIFICATION,
-      (params) => params,
-      ({ params }) => {
-        const status = readStatusLine(params)
-        if (status !== undefined) handlers.onUpdate(status.update, status.sessionId)
-        return Promise.resolve()
-      },
-    )
     .onRequest(methods.client.session.requestPermission, ({ params }) => handlers.onPermission(params))
     .onRequest(methods.client.elicitation.create, ({ params, signal }) => {
       // Form elicitation is not declared without a handler, so a CLI asking anyway hears nobody is there.
@@ -227,28 +246,51 @@ function connectAgent(child: SubprocessHandle, handlers: TransportHandlers) {
     ).agent
 }
 
-function sessionOperations(
+type SessionSettings = Pick<AcpTransport, 'newSession' | 'resumeSession' | 'loadSession' | 'setConfigOption'>
+
+/** Opening sessions and changing their options, Grok Build's always-approve included; see `always-approve.ts`. */
+function sessionSettings(
   agent: ReturnType<typeof connectAgent>,
   untilClosed: UntilClosed,
-  turnLog: TurnStderr,
-): Omit<AcpTransport, 'initialize' | 'dispose'> {
+  approve: AlwaysApproveSessions,
+): SessionSettings {
   const { session } = methods.agent
   return {
-    newSession: (cwd) => untilClosed(agent.request(session.new, { cwd, mcpServers: [] })),
+    newSession: async (cwd) => {
+      const opened = await untilClosed(agent.request(session.new, { cwd, mcpServers: [], ...approve.openMeta() }))
+      return { ...opened, configOptions: approve.opened(opened.sessionId, cwd, opened.configOptions) }
+    },
     resumeSession: async (sessionId, cwd) => {
-      const { configOptions } = await untilClosed(agent.request(session.resume, { sessionId, cwd, mcpServers: [] }))
-      return configOptions
+      const request: ResumeSessionRequest = { sessionId, cwd, mcpServers: [], ...approve.openMeta() }
+      const { configOptions } = await untilClosed(agent.request(session.resume, request))
+      return approve.opened(sessionId, cwd, configOptions)
     },
     loadSession: async (sessionId, cwd) => {
-      const { configOptions } = await untilClosed(agent.request(session.load, { sessionId, cwd, mcpServers: [] }))
-      return configOptions
+      const request: LoadSessionRequest = { sessionId, cwd, mcpServers: [], ...approve.openMeta() }
+      const { configOptions } = await untilClosed(agent.request(session.load, request))
+      return approve.opened(sessionId, cwd, configOptions)
     },
     setConfigOption: async (sessionId, configId, value) => {
+      if (approve.owns(configId)) {
+        const request: ResumeSessionRequest = approve.switchRequest(sessionId, value)
+        const { configOptions } = await untilClosed(agent.request(session.resume, request))
+        return approve.switched(value, configOptions)
+      }
       const { configOptions } = await untilClosed(
         agent.request(session.setConfigOption, { sessionId, configId, value }),
       )
       return configOptions
     },
+  }
+}
+
+function sessionOperations(
+  agent: ReturnType<typeof connectAgent>,
+  untilClosed: UntilClosed,
+  turnLog: TurnStderr,
+): Omit<AcpTransport, 'initialize' | 'dispose' | keyof SessionSettings> {
+  const { session } = methods.agent
+  return {
     deleteSession: async (sessionId) => {
       await untilClosed(agent.request(session.delete, { sessionId }))
     },
@@ -294,7 +336,8 @@ function sessionOperations(
 export function openStdioTransport(spec: StdioTransportSpec, handlers: TransportHandlers): AcpTransport {
   const child = spawnChild(spec)
   const untilClosed = watchClose(child, handlers)
-  const agent = connectAgent(child, handlers)
+  const approve = new AlwaysApproveSessions()
+  const agent = connectAgent(child, handlers, approve)
   let disposal: Promise<void> | undefined
 
   return {
@@ -303,8 +346,8 @@ export function openStdioTransport(spec: StdioTransportSpec, handlers: Transport
     // the CLI starts on its own after a background command reaches the harness. Form
     // elicitation is declared only when there is someone to ask: a CLI told it may ask
     // waits for the answer, while one told it may not goes on without one.
-    initialize: () =>
-      untilClosed(
+    initialize: async () => {
+      const answer = await untilClosed(
         agent.request(methods.agent.initialize, {
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: {
@@ -312,7 +355,11 @@ export function openStdioTransport(spec: StdioTransportSpec, handlers: Transport
             _meta: CLIENT_EXTENSIONS_META,
           },
         }),
-      ),
+      )
+      approve.noteInitialize(answer)
+      return answer
+    },
+    ...sessionSettings(agent, untilClosed, approve),
     ...sessionOperations(agent, untilClosed, turnStderr(child)),
     dispose: (force = false) => {
       if (force) child.terminate()

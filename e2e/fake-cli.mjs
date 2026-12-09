@@ -482,19 +482,57 @@ await scenario('grok fast mode: the bolt sends the CLI’s own true and false', 
 })
 
 // The access mode is DSH's stance for sessions DSH runs and never decides what a CLI does, so
-// it steps aside on a CLI that reports no modes of its own too, and comes back off the CLI.
+// it steps aside on a CLI that reports no modes of its own too (Grok Build, whose always-approve
+// the plugin stands in for), and comes back off the CLI.
 await scenario('access: a CLI that reports no modes still hides the access control', async () => {
   await newCliSession(FAKE_GROK)
   await until(async () => (await modelTrigger().getAttribute('data-cli-session')) !== null, 'the CLI session')
   if ((await page.getByRole('button', { name: /^访问模式/ }).count()) !== 0)
     throw new Error('the access control is still in the row')
-  if (await inPicker(async () => (await modeRow().count()) > 0)) throw new Error('a CLI mode row with no modes')
   await shot('access-hidden')
   await chooseCli('DeepSeek')
   await until(
     async () => (await page.getByRole('button', { name: /^访问模式/ }).count()) > 0,
     'the access control back',
   )
+})
+
+// Grok Build reports no permission mode; the plugin offers its always-approve as a CLI mode. A
+// pick made before the CLI runs reaches its first turn, the button warns while it is on, and a
+// pick made between turns applies at once.
+await scenario('grok always-approve: the CLI mode row turns approvals off and on', async () => {
+  await newCliSession(FAKE_GROK)
+  await until(() => inPicker(async () => (await modeRow().count()) > 0), 'the CLI mode row', 30_000)
+  await openPicker()
+  const label = await modeRow().textContent()
+  if (!label.includes('询问')) throw new Error(`row: ${label}`)
+  await modeRow().click()
+  const rows = await pickerPopover()
+    .getByRole('menu', { name: 'CLI 模式' })
+    .getByRole('menuitemradio')
+    .evaluateAll((nodes) => nodes.map((node) => node.textContent))
+  if (rows.join() !== '询问,始终批准') throw new Error(`rows: ${rows.join()}`)
+  await modeOption('始终批准').click()
+  await until(async () => ((await modeRow().getAttribute('title')) ?? '').includes(PENDING), 'the pending hint')
+  await closePicker()
+  await until(async () => ((await modelTrigger().getAttribute('aria-label')) ?? '').includes('始终批准'), 'the warning')
+  await shot('grok-always-approve')
+  await send('WRITE yolo.txt')
+  await idle('WRITE yolo.txt')
+  if (!existsSync(inWorkspace('yolo.txt'))) throw new Error('not written under always-approve')
+  if ((await bodyText()).includes('等待审批')) throw new Error('asked although always-approve was on')
+  await openPicker()
+  await modeRow().click()
+  await modeOption('询问').click()
+  await sleep(500)
+  if (((await modeRow().getAttribute('title')) ?? '').includes(PENDING)) throw new Error('should apply between turns')
+  await closePicker()
+  if (((await modelTrigger().getAttribute('aria-label')) ?? '').includes('始终批准')) throw new Error('still warns')
+  await send('WRITE ask.txt')
+  await untilText('等待审批')
+  await page.getByRole('button', { name: '允许一次' }).click()
+  await idle('WRITE ask.txt')
+  if (!existsSync(inWorkspace('ask.txt'))) throw new Error('missing after approval')
 })
 
 // Grok Build reports its context only on its status line, which the plugin asks for; the meter

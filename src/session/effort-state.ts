@@ -5,7 +5,7 @@
 
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { abortable } from '../abortable.ts'
-import { readEffortList } from '../model-options.ts'
+import { readEffortList, readModelList } from '../model-options.ts'
 import type { CliEffortList } from '../model-options.ts'
 import type { ConfigOptions, ModelTarget } from './model-state.ts'
 import { errorMessage } from './outcomes.ts'
@@ -22,11 +22,13 @@ export class EffortState {
 
   /**
    * The CLI reported its options. A report without any keeps what is known: some CLIs
-   * report nothing when resuming.
+   * report nothing when resuming. So does one without the model, which names only what
+   * changed, as the stand-in for Grok Build's always-approve does; with the model it says
+   * what that model offers, and no levels means none.
    */
   observe(options: ConfigOptions): void {
     if (options == null) return
-    this.levels = readEffortList(options)
+    this.levels = readEffortList(options) ?? (readModelList(options) === undefined ? this.levels : undefined)
     this.active = this.levels?.current
   }
 

@@ -12,6 +12,7 @@ import {
   user,
   never,
 } from './fixtures/cli-session-helpers.ts'
+import { alwaysApproveOption } from '../src/always-approve.ts'
 import type { CliEffortList } from '../src/model-options.ts'
 
 const modelOption = (currentValue: string): SessionConfigOption => ({
@@ -229,6 +230,17 @@ describe('CliSession reasoning level', () => {
       await collect(session.stream({ messages: [user('1', 'hi')], model: 'fast' }))
       expect(reportedDuringTurn).toBe(0)
       expect(onEfforts.mock.calls.map(([model]) => model)).toEqual(['small', 'fast'])
+    })
+
+    // The stand-in for Grok Build's always-approve arrives alone; it changes no level.
+    it('keeps the levels through a report naming only another option', async () => {
+      const { fake, session } = withEfforts((t) => {
+        t.update({ sessionUpdate: 'config_option_update', configOptions: [alwaysApproveOption(true)] })
+        return 'end_turn' as const
+      }, end)
+      await collect(session.stream({ messages: [user('1', 'hi')] }))
+      await collect(session.stream({ messages: [user('1', 'hi'), user('2', 'more')], reasoningEffort: 'max' }))
+      expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: 'thinking', value: 'max' }])
     })
 
     it('reports nothing when the CLI does not say which model is active', async () => {

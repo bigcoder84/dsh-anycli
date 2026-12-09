@@ -12,6 +12,7 @@ import type { ContentBlock as AcpContentBlock } from '@agentclientprotocol/sdk'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { abortable } from './abortable.ts'
+import { changesBetweenTurns } from './always-approve.ts'
 import { AsyncQueue } from './async-queue.ts'
 import type { CliModeList, CliSpeedList } from './model-options.ts'
 import { nativeReplayState, unseenUserInput } from './request-input.ts'
@@ -226,14 +227,17 @@ export class CliSession {
 
   /**
    * Switch the CLI to one of its own modes, by the id the CLI itself reported. Before the
-   * CLI has started there is nothing to change, so the pick waits for the first step.
+   * CLI has started there is nothing to change, so the pick waits for the first step; a mode
+   * the CLI only takes between turns waits likewise while a turn runs.
    * @param mode - the mode id, unchanged.
    * @param signal - cancellation for the wait.
    * @returns the modes as the CLI now reports them, or the known list when it has not started.
    * @throws when the CLI never offered that mode, or refuses the change.
    */
   async switchMode(mode: string, signal?: AbortSignal): Promise<CliModeList | undefined> {
-    return this.settings.switchMode(mode, this.target(), signal)
+    // Grok Build ignores an always-approve switch sent during a turn, so it waits for the next message.
+    const held = this.turns.busy && changesBetweenTurns(this.settings.modes?.configId)
+    return this.settings.switchMode(mode, held ? undefined : this.target(), signal)
   }
 
   /**
