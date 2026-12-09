@@ -40,7 +40,7 @@ import { PICKER_CLASS, PICKER_POPOVER_CLASS } from './picker-styles.ts'
 import { PickerTrigger } from './picker-trigger.tsx'
 import { ProviderTabs } from './provider-tabs.tsx'
 import { UpdateStrip } from './update-strip.tsx'
-import { useCliSettings } from './use-cli-settings.ts'
+import { useCliSettings, useRefreshOnOpen } from './use-cli-settings.ts'
 import { usePickerActions } from './use-picker-actions.ts'
 import type { SelectModel, TeamApi } from './use-picker-actions.ts'
 
@@ -398,6 +398,7 @@ export function CliPicker(props: PickerInjected): ReactElement {
   const { open, setOpen, dismiss, close } = useOpen(buttonRef, popoverRef)
   const { anchorStyle, menuId } = usePickerIds()
   const { models, scale, settings } = picker
+  useRefreshOnOpen(open, settings.refresh)
   const modes = settings.reply?.modes
   const shownMode = modes?.options.find((option) => option.value === (settings.reply?.pending ?? modes.current))
   return (

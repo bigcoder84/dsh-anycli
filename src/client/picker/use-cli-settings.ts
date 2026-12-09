@@ -42,6 +42,8 @@ export interface CliSettings {
   readonly clearFailure: () => void
   /** Pick a mode, or turn the fast mode on or off, by the value the CLI reported. */
   readonly choose: (setting: 'mode' | 'speed', value: string) => void
+  /** Read the settings again; see {@link useRefreshOnOpen}. */
+  readonly refresh: () => void
 }
 
 const textOf = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason))
@@ -85,6 +87,21 @@ function useReading(
     })
   }, [api, provider, model])
   return { reply, setReply, refresh }
+}
+
+/**
+ * Read again as the picker opens, however it opened. The catalog can learn a CLI's modes
+ * without its model list changing, as when a probe adds Grok Build's always-approve to a list
+ * saved before the plugin offered it, and nothing else would tell the picker.
+ * @param open - whether the picker is open.
+ * @param refresh - reads the settings again.
+ */
+export function useRefreshOnOpen(open: boolean, refresh: () => void): void {
+  const wasOpen = useRef(open)
+  useEffect(() => {
+    if (open && !wasOpen.current) refresh()
+    wasOpen.current = open
+  }, [open, refresh])
 }
 
 /** Ask again when a turn ends: it may have moved the CLI to another mode or model. */
@@ -159,5 +176,6 @@ export function useCliSettings(
       setFailure(undefined)
     },
     choose,
+    refresh,
   }
 }

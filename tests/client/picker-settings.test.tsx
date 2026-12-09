@@ -341,6 +341,27 @@ describe('reading the settings again', () => {
     })
   })
 
+  // A probe can add a CLI's modes to a list saved before, as Grok Build's always-approve was,
+  // with no model added; opening the picker is when the row is wanted.
+  it('reads again as the picker opens, however often', async () => {
+    let reply: ModeReply = NO_SETTINGS
+    const h = renderPicker({ read: () => Promise.resolve(reply) })
+    await vi.waitFor(() => {
+      expect(h.read).toHaveBeenCalledTimes(1)
+    })
+    reply = SETTINGS
+    await openPicker(h)
+    await vi.waitFor(() => {
+      expect(modeRow().textContent).toContain('Agent')
+    })
+    expect(h.read).toHaveBeenCalledTimes(2)
+    await h.user.click(trigger())
+    await openPicker(h)
+    await vi.waitFor(() => {
+      expect(h.read).toHaveBeenCalledTimes(3)
+    })
+  })
+
   // Nothing tells the picker when a pick is taken: it asks for a while, then stops.
   it('asks again while a pick waits, and stops once its budget runs out', async () => {
     vi.useFakeTimers()
@@ -373,9 +394,10 @@ describe('reading the settings again', () => {
       expect(modeRow().textContent).toContain('Agent')
     })
     fail = true
+    // Read on mount and as the picker opened, then once the turn ended.
     h.session.set({ blank: false, running: false })
     await vi.waitFor(() => {
-      expect(h.read).toHaveBeenCalledTimes(2)
+      expect(h.read).toHaveBeenCalledTimes(3)
     })
     expect(modeRow().textContent).toContain('Agent')
   })
