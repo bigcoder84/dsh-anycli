@@ -52,6 +52,12 @@ const isStep = (record: ToolRecord): boolean => handbackOf(record) === undefined
 const stepTitle = (record: ToolRecord): string => commandOf(record) ?? record.title
 
 /**
+ * Grok Build ends a subagent's result with notes for its own model, the subagent's id, its
+ * counts and how to resume it, which mean nothing to the person reading the card.
+ */
+const MODEL_NOTES = /\s*<(subagent_meta|subagent_result)>[\s\S]*?<\/\1>/g
+
+/**
  * The result a subagent's card shows: each step it took, then its report.
  * @param parent - the finished call that ran the subagent.
  * @param children - the calls the subagent made, oldest first.
@@ -64,7 +70,7 @@ export function subagentOutcome(parent: ToolRecord, children: readonly ToolRecor
   const lines = steps.map((step) => `${STEP_MARKS[step.status]} ${stepTitle(step)}`)
   const sections = [
     ...(steps.length === 0 ? [] : [`子代理执行了 ${steps.length} 步：\n${lines.join('\n')}`]),
-    report === undefined ? own.text : `汇报：\n${report}`,
+    report === undefined ? own.text.replace(MODEL_NOTES, '').trim() : `汇报：\n${report}`,
   ]
   return { ...own, text: sections.join('\n\n') }
 }

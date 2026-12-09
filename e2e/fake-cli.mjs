@@ -840,6 +840,31 @@ await scenario('subagent: one card for the subagent, its progress above the inpu
   await shot('subagent-finished')
 })
 
+// Grok Build runs its subagent in a session of its own that names the call starting it: that
+// call is the one card, the steps join it, and what the subagent says to itself stays out.
+await scenario(
+  'grok subagent: the call that starts it is its one card, with its progress above the input',
+  async () => {
+    await newCliSession(FAKE_GROK)
+    await send('SUBAGENT 2400')
+    await until(async () => (await barText()).includes('子代理'), 'task bar shows the subagent')
+    await until(async () => (await barText()).includes('npm test'), 'task bar shows the step')
+    await shot('grok-subagent-running')
+    await untilText('subagent says all checks pass', 30_000)
+    await idle('SUBAGENT 2400')
+    const calls = sessionEvents('SUBAGENT 2400').filter((event) => event.type === 'tool/call')
+    if (calls.length !== 1) throw new Error(`tool calls: ${calls.length}`)
+    const results = sessionEvents('SUBAGENT 2400').filter((event) => event.type === 'tool/result')
+    const shown = JSON.stringify(results.map((event) => event.data))
+    if (!shown.includes('npm run lint') || !shown.includes('fake checks all pass'))
+      throw new Error(`subagent result: ${shown.slice(0, 400)}`)
+    if (shown.includes('subagent_meta')) throw new Error('the result kept the CLI’s notes for its model')
+    if ((await bodyText()).includes('talks to itself')) throw new Error('the subagent’s own words reached the reply')
+    await until(async () => (await barText()).includes('已结束'), 'task bar shows the subagent ended')
+    await shot('grok-subagent-finished')
+  },
+)
+
 // Codex ends a background command and waits to be asked: the bar shows the end, and no turn follows.
 await scenario('idle CLI: a background command that ends is left for the user to follow up', async () => {
   await newCliSession(FAKE)

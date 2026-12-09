@@ -26,7 +26,8 @@
 //                  that asked for `x.ai/statusLine`
 // WHICH SPEED and STATUS take a trailing tag, so a scenario can find its own session by it.
 // Started with --grok it answers as Grok Build does: its fast mode is `fast`, valued by the
-// strings `true` and `false` under no category, and it reports no modes of its own.
+// strings `true` and `false` under no category, it reports no modes of its own, and its
+// subagent runs in a session of its own that names the parent's call starting it.
 //   anything else  echo the prompt
 // Every turn reports the same token usage, as real CLIs do; the plugin does not forward it.
 import { writeFileSync } from 'node:fs'
@@ -404,7 +405,52 @@ async function nativeSubagent(sessionId, ms) {
   return 'end_turn'
 }
 
+// Like Grok Build: the parent's call stands for the subagent, whose own session opens with its
+// task naming that call and reports its steps and thoughts there; the call ends with the
+// result, followed by notes meant for the CLI's own model.
+async function grokSubagent(sessionId, ms) {
+  const taskId = `call_${nextToolId++}\nfc_fake`
+  const childId = `${sessionId}-task-${nextToolId++}`
+  update(sessionId, {
+    _meta: { 'x.ai/tool': { version: 1, name: 'spawn_subagent', kind: 'task', label: 'Subagent' } },
+    sessionUpdate: 'tool_call',
+    toolCallId: taskId,
+    title: 'spawn_subagent',
+    status: 'pending',
+  })
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: taskId,
+    title: 'Run checks',
+    kind: 'other',
+    rawInput: { description: 'Run checks', prompt: 'run the checks' },
+  })
+  update(childId, {
+    sessionUpdate: 'user_message_chunk',
+    content: { type: 'text', text: 'run the checks' },
+    _meta: { taskCallId: taskId },
+  })
+  update(childId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'the subagent thinks' } })
+  await subagentStep(childId, undefined, 'npm test', ms)
+  await subagentStep(childId, undefined, 'npm run lint', ms)
+  say(childId, 'the subagent talks to itself')
+  update(sessionId, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: taskId,
+    status: 'completed',
+    content: [
+      {
+        type: 'content',
+        content: { type: 'text', text: 'fake checks all pass\n\n<subagent_meta>id=fake</subagent_meta>' },
+      },
+    ],
+  })
+  say(sessionId, 'subagent says all checks pass')
+  return 'end_turn'
+}
+
 async function subagent(sessionId, ms) {
+  if (GROK) return grokSubagent(sessionId, ms)
   if (nativeSubagents) return nativeSubagent(sessionId, ms)
   const agentId = `tool-${nextToolId++}`
   update(sessionId, {

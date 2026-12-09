@@ -11,6 +11,7 @@ import type { CliSettings } from './cli-settings.ts'
 import { CANCELLED } from './permission-queue.ts'
 import type { PermissionQueue } from './permission-queue.ts'
 import { SubagentSessions } from './subagent-sessions.ts'
+import { TaskSessions } from './task-sessions.ts'
 import type { ToolMirror } from './tool-mirror.ts'
 import type { SessionEvent } from './types.ts'
 import type { UsageReadings } from './usage-readings.ts'
@@ -42,6 +43,7 @@ export interface InboxTargets {
 /** Sorts what one CLI session receives. */
 export class CliInbox {
   private readonly subagents: SubagentSessions
+  private readonly tasks = new TaskSessions()
 
   constructor(private readonly targets: InboxTargets) {
     this.subagents = new SubagentSessions(targets.tools)
@@ -55,6 +57,11 @@ export class CliInbox {
     const { events, tools, settings, readings, reading } = this.targets
     if (this.subagents.owns(sessionId)) {
       if (reading()) this.subagents.route(sessionId, update)
+      return
+    }
+    const taskCall = this.tasks.callFor(sessionId, update)
+    if (taskCall !== undefined) {
+      if (reading()) this.routeTask(update, taskCall)
       return
     }
     if (update.sessionUpdate === 'config_option_update') {
@@ -89,6 +96,17 @@ export class CliInbox {
     }
   }
 
+  /** A call of a subagent's session joins the card of the call that started it; nothing else it says does. */
+  private routeTask(update: SessionUpdate, taskCall: string): void {
+    const { tools } = this.targets
+    if (update.sessionUpdate === 'tool_call') {
+      tools.reopen(update.toolCallId)
+      tools.apply(update, false, taskCall)
+    } else if (update.sessionUpdate === 'tool_call_update' && !tools.isClaimed(update.toolCallId)) {
+      tools.apply(update, false, taskCall)
+    }
+  }
+
   /** Take in a subagent's start or end. One started outside a turn has no card to show in. */
   subagent(update: SubagentUpdate): void {
     if (update.kind === 'ended' || this.targets.reading()) this.subagents.observe(update)
@@ -108,10 +126,11 @@ export class CliInbox {
       this.subagents.ask(request.sessionId, toolCall)
       return promise
     }
+    const taskCall = this.tasks.callOf(request.sessionId)
     // Its mirror may have been skipped earlier. Asking again reopens the call, and
     // its later updates must reach the new mirror.
     tools.reopen(toolCall.toolCallId)
-    tools.apply(toolCall, true)
+    tools.apply(toolCall, true, taskCall)
     return promise
   }
 }
