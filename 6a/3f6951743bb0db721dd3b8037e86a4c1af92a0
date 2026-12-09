@@ -1,0 +1,24 @@
+docs/release-notes/v1.0.2.md
+  s_8c02cbecf82a15::t_e9f10eda39f9f9 27-32
+src/client/release-notes/v1.0.2.ts
+  s_8c02cbecf82a15::t_7b67ade9939def 41-49
+README.md
+  s_8c02cbecf82a15::t_0bab90946578bd 272,276-278
+  s_8c02cbecf82a15::t_94a1b6ebb8ec87 280-300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "6a3f6951743bb0db721dd3b8037e86a4c1af92a0",
+  "prompts": {},
+  "sessions": {
+    "s_8c02cbecf82a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d27b24f6-25d8-4dbe-8071-aaf8e196b30e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
