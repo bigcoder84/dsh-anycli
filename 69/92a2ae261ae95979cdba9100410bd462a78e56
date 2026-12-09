@@ -1,0 +1,28 @@
+src/session/task-sessions.ts
+  s_c1fed33a1bbd79::t_7bf6e00a61cfc6 1-47
+tests/cli-session-grok-subagents.test.ts
+  s_c1fed33a1bbd79::t_cbbcb7412a2c79 112-116
+  s_c1fed33a1bbd79::t_dc079d8cb45076 1-111,117-125
+tests/fixtures/fake-acp-agent.mjs
+  s_c1fed33a1bbd79::t_cbbcb7412a2c79 29-30,408-451,453
+tests/session/task-sessions.test.ts
+  s_c1fed33a1bbd79::t_51de1ca5d10d6b 1-30
+e2e/fake-cli.mjs
+  s_c1fed33a1bbd79::t_cbbcb7412a2c79 843-867
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "6992a2ae261ae95979cdba9100410bd462a78e56",
+  "prompts": {},
+  "sessions": {
+    "s_c1fed33a1bbd79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "550fe599-8d8b-47bd-bd95-4751f5af8b6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
