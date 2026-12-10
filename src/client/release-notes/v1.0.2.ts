@@ -7,7 +7,7 @@ import type { ReleaseNote } from './types.ts'
 
 export const V1_0_2: ReleaseNote = {
   version: '1.0.2',
-  date: '2026-12-08',
+  date: '2026-12-10',
   sections: [
     {
       heading: '✨ 新功能',
