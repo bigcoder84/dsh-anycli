@@ -1,0 +1,23 @@
+tests/client/header-button-styles.test.ts
+  s_7f033b5bd31d10::t_47974e4e5eff63 1-66
+src/client/launch-script-styles.ts
+  s_7f033b5bd31d10::t_ecad6519b98aa6 37-40,43,45-46,84
+src/client/terminal-entry.tsx
+  s_7f033b5bd31d10::t_ecad6519b98aa6 56-59,61-62,87-91,94-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "872251b0c37e5e906d5922921c70c9ae780afad5",
+  "prompts": {},
+  "sessions": {
+    "s_7f033b5bd31d10": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6de33fe9-4917-4109-8da1-4bfbb7172779",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
