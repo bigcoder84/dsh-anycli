@@ -34,13 +34,16 @@ const MONO = 'var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, mo
 
 // The two header buttons read as one split control: the run button carries the
 // action, the narrow chevron opens the list. Metrics follow the header's own
-// 28px icon buttons, like the terminal entry beside it.
+// 28px icon buttons with 16px glyphs, like the terminal entry beside it.
+// The harness's Button stylesheet is added after ours and sets padding, color and
+// radius with one class, so the button rules double their class to out-weigh it;
+// a one-class rule loses and squeezes the glyph between the harness's paddings.
 export const LAUNCH_SCRIPT_STYLES = `
 .${LS.group} { display: inline-flex; align-items: center; flex: none; }
-.${LS.run} { flex: none; width: 28px; padding: 0; color: var(--dsw-alias-label-secondary); }
+.${LS.run}.${LS.run} { flex: none; width: 28px; padding: 0; color: var(--dsw-alias-label-secondary); }
 .${LS.run}[data-has-more] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.${LS.run} svg { width: 15px; height: 15px; }
-.${LS.more} {
+.${LS.run} svg { width: 16px; height: 16px; }
+.${LS.more}.${LS.more} {
   flex: none; width: 16px; padding: 0; color: var(--dsw-alias-label-tertiary);
   border-top-left-radius: 0; border-bottom-left-radius: 0;
 }
@@ -78,7 +81,7 @@ export const LAUNCH_SCRIPT_STYLES = `
 }
 .${LS.rowActions} { display: flex; flex: none; gap: 2px; opacity: 0; }
 .${LS.row}:hover .${LS.rowActions}, .${LS.row}:focus-within .${LS.rowActions} { opacity: 1; }
-.${LS.iconButton} { width: 28px; padding: 0; color: var(--dsw-alias-label-secondary); }
+.${LS.iconButton}.${LS.iconButton} { width: 28px; padding: 0; color: var(--dsw-alias-label-secondary); }
 .${LS.iconButton}[data-danger] { color: var(--dsw-alias-state-error-primary); }
 .${LS.iconButton} svg { width: 15px; height: 15px; }
 .${LS.empty} {

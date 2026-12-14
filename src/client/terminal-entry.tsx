@@ -53,10 +53,13 @@ const ARIA_LABEL = '切换终端'
 /** Matches the delay of the neighboring header buttons' tooltips. */
 const TOOLTIP_DELAY_MS = 500
 
-// Metrics follow the sidebar's own expand button in the same header row.
+// Metrics follow the harness's own header buttons: a 28px square with a 16px glyph. The
+// harness's Button stylesheet is added after ours and sets padding and color with one
+// class, so a one-class rule here loses to it and the glyph gets squeezed into the 8px
+// left between the paddings. The doubled class out-weighs it without `!important`.
 export const TERMINAL_ENTRY_STYLES = `
-.${ENTRY_CLASS} { flex: none; width: 28px; padding: 0; color: var(--dsw-alias-label-secondary); }
-.${ENTRY_CLASS} svg { width: 15px; height: 15px; }
+.${ENTRY_CLASS}.${ENTRY_CLASS} { flex: none; width: 28px; padding: 0; color: var(--dsw-alias-label-secondary); }
+.${ENTRY_CLASS} svg { width: 16px; height: 16px; }
 `
 
 /**
@@ -81,11 +84,24 @@ export function toggleTerminal(sidebar: SidebarTerminalFace, sessionId: string):
   if (!expanded) sidebar.toggleExpanded()
 }
 
+/**
+ * The harness's own `terminal-outline` artwork, the one its background jobs show, so the
+ * button reads as part of the same icon set. Drawn here rather than imported because the
+ * 0.2.2 hosts this plugin still supports do not export it.
+ */
 function TerminalGlyph() {
   return (
-    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3 4L7 8L3 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9 12H13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect vectorEffect="non-scaling-stroke" x="1.5" y="2.5" width="13" height="11" rx="2" />
+      <path vectorEffect="non-scaling-stroke" d="M4.5 6L6.75 8L4.5 10" />
+      <path vectorEffect="non-scaling-stroke" d="M8 10H11.25" />
     </svg>
   )
 }
