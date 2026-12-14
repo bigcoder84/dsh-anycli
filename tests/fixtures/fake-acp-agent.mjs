@@ -497,9 +497,13 @@ async function subagent(sessionId, ms) {
   return 'end_turn'
 }
 
-/** The form codex-acp 2.12.1 sends an AIR client for `request_user_input_async`, as captured from it. */
+/**
+ * The form codex-acp 2.14.1 sends an AIR client for `request_user_input_async`: the message
+ * names the question, and the note about Codex working on is the form's description.
+ */
 const QUESTION_FORM = {
   type: 'object',
+  description: 'Codex keeps working while you answer. Your answer continues the conversation.',
   properties: {
     question_0: {
       type: 'string',
@@ -531,7 +535,7 @@ async function ask(sessionId) {
   const answer = await request('elicitation/create', {
     sessionId,
     mode: 'form',
-    message: 'Codex keeps working while you answer. Your answer continues the conversation.',
+    message: '选 A 还是 B？',
     requestedSchema: QUESTION_FORM,
   })
   say(sessionId, `answer: ${answer.action === 'accept' ? JSON.stringify(answer.content) : answer.action}`)

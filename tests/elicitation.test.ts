@@ -43,6 +43,42 @@ const CODEX_ASYNC = form(
   'Codex keeps working while you answer. Your answer continues the conversation.',
 )
 
+const CODEX_ASYNC_NOTE = 'Codex keeps working while you answer. Your answer continues the conversation.'
+const codexChoice = (title: string) => ({
+  type: 'string',
+  title,
+  oneOf: [
+    { const: 'A', title: 'A' },
+    { const: 'B', title: 'B' },
+  ],
+  _meta: codexQuestion(),
+})
+
+// codex-acp 2.14.1, `request_user_input_async`, AIR client: the message names the first
+// question and counts the rest, and the note about Codex moved to the form's description.
+const codexAsyncForm = (properties: Record<string, unknown>, message: string): CreateElicitationRequest => ({
+  sessionId: 's1',
+  mode: 'form',
+  message,
+  requestedSchema: { type: 'object', properties, description: CODEX_ASYNC_NOTE },
+})
+const CODEX_ASYNC_ONE = codexAsyncForm(
+  {
+    question_0: codexChoice('选 A 还是 B？'),
+    question_0_note: { type: 'string', title: 'Additional answer or note', _meta: codexNote('question_0') },
+  },
+  '选 A 还是 B？',
+)
+const CODEX_ASYNC_TWO = codexAsyncForm(
+  {
+    question_0: codexChoice('选 A 还是 B？'),
+    question_0_note: { type: 'string', title: 'Additional answer or note', _meta: codexNote('question_0') },
+    question_1: codexChoice('再选一次？'),
+    question_1_note: { type: 'string', title: 'Additional answer or note', _meta: codexNote('question_1') },
+  },
+  '选 A 还是 B？ (+1 more)',
+)
+
 // claude-agent-acp 0.101.0, AskUserQuestion with two questions: the header is the title.
 const CLAUDE_TWO = form(
   {
@@ -90,6 +126,34 @@ describe('readQuestionForm', () => {
         options: [{ label: 'A' }, { label: 'B' }],
       },
     ])
+  })
+
+  it('shows the form’s description when the message only names the question', () => {
+    expect(read(CODEX_ASYNC_ONE).questions).toEqual([
+      {
+        id: 'question_0',
+        question: '选 A 还是 B？',
+        detail: CODEX_ASYNC_NOTE,
+        options: [{ label: 'A' }, { label: 'B' }],
+      },
+    ])
+  })
+
+  it('reads a message that names the first question and counts the rest as naming it', () => {
+    expect(read(CODEX_ASYNC_TWO).questions).toEqual([
+      {
+        id: 'question_0',
+        question: '选 A 还是 B？',
+        detail: CODEX_ASYNC_NOTE,
+        options: [{ label: 'A' }, { label: 'B' }],
+      },
+      { id: 'question_1', question: '再选一次？', options: [{ label: 'A' }, { label: 'B' }] },
+    ])
+  })
+
+  it('still shows a message that says more than the question', () => {
+    const request = codexAsyncForm({ question_0: codexChoice('选 A 还是 B？') }, '选 A 还是 B？生产环境要审批。')
+    expect(read(request).questions[0]?.detail).toBe('选 A 还是 B？生产环境要审批。')
   })
 
   // codex-acp's synchronous `request_user_input`: the header goes in the description.

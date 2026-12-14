@@ -212,18 +212,42 @@ function questionFor(
   }
 }
 
-/** The message goes with the first question too, unless it is already that question's text. */
-function withMessage(questions: readonly AskUserQuestionItem[], message: string | undefined): AskUserQuestionItem[] {
-  const [first, ...rest] = questions
-  if (first === undefined || message === undefined || message === first.question || message === first.header) {
-    return [...questions]
-  }
-  return [{ ...first, detail: message }, ...rest]
+/** A remark in parentheses after the question, such as codex-acp's count of the questions that follow. */
+const PARENTHESIZED_REMARK = /^\s*\([^()]*\)\s*$/u
+
+/** The text only names the question, perhaps followed by a remark in parentheses. */
+function namesQuestion(text: string, { question, header }: AskUserQuestionItem): boolean {
+  return [question, header].some(
+    (name) =>
+      name !== undefined &&
+      text.startsWith(name) &&
+      (text.length === name.length || PARENTHESIZED_REMARK.test(text.slice(name.length))),
+  )
 }
 
-function propertiesOf(request: CreateElicitationRequest): Property[] | undefined {
+/**
+ * The message goes with the first question too, unless it only names that question. Then the
+ * form's own description takes its place: codex-acp 2.14 made the message a heading of the
+ * first question and moved its note about Codex working on to the description.
+ */
+function withDetail(
+  questions: readonly AskUserQuestionItem[],
+  message: string | undefined,
+  description: string | undefined,
+): AskUserQuestionItem[] {
+  const [first, ...rest] = questions
+  if (first === undefined) return [...questions]
+  const detail = [message, description].find((text) => text !== undefined && !namesQuestion(text, first))
+  return detail === undefined ? [...questions] : [{ ...first, detail }, ...rest]
+}
+
+function formSchema(request: CreateElicitationRequest): Schema | undefined {
   const schema: unknown = 'requestedSchema' in request ? request.requestedSchema : undefined
-  if (request.mode !== 'form' || !isRecord(schema) || !isRecord(schema.properties)) return undefined
+  return request.mode === 'form' && isRecord(schema) ? schema : undefined
+}
+
+function propertiesOf(schema: Schema | undefined): Property[] | undefined {
+  if (schema === undefined || !isRecord(schema.properties)) return undefined
   return Object.entries(schema.properties).flatMap(([key, value]) => (isRecord(value) ? [{ key, schema: value }] : []))
 }
 
@@ -233,7 +257,8 @@ function propertiesOf(request: CreateElicitationRequest): Property[] | undefined
  * @returns the questions and how to answer them, or undefined when there is nothing to ask.
  */
 export function readQuestionForm(request: CreateElicitationRequest): QuestionForm | undefined {
-  const properties = propertiesOf(request)
+  const schema = formSchema(request)
+  const properties = propertiesOf(schema)
   if (properties === undefined) return undefined
   const candidates = properties.filter((property) => customAnswerTarget(property) === undefined)
   const companions = companionsOf(properties, new Set(candidates.map(({ key }) => key)))
@@ -243,11 +268,14 @@ export function readQuestionForm(request: CreateElicitationRequest): QuestionFor
   })
   if (asked.length === 0) return undefined
   const message = textOf(request.message)
-  const questions = asked.map(({ field, schema }, index) => {
-    const { question, header } = wording(schema, message, asked.length === 1)
-    return questionFor(field, schema, question ?? (index === 0 ? message : undefined) ?? field.key, header)
+  const questions = asked.map(({ field, schema: fieldSchema }, index) => {
+    const { question, header } = wording(fieldSchema, message, asked.length === 1)
+    return questionFor(field, fieldSchema, question ?? (index === 0 ? message : undefined) ?? field.key, header)
   })
-  return { questions: withMessage(questions, message), fields: asked.map(({ field }) => field) }
+  return {
+    questions: withDetail(questions, message, textOf(schema?.description)),
+    fields: asked.map(({ field }) => field),
+  }
 }
 
 function pickedOptions(field: FormField, answer: AskUserQuestionAnswerItem): FieldOption[] {
