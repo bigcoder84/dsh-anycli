@@ -1,0 +1,31 @@
+tests/elicitation.test.ts
+  s_724a8398d1a00e::t_e5fac578de8707 133-138,144-149
+  s_724a8398d1a00e::t_e4669e32ca71b3 131-132,139-143,150-158
+  s_724a8398d1a00e::t_bffab4313b7513 46-81
+src/elicitation.ts
+  s_724a8398d1a00e::t_7c3b948e391c20 271-273,275-278
+  s_724a8398d1a00e::t_d5f1e7a2e0c5ac 215-237,239-241,244,246-250
+  s_724a8398d1a00e::t_bba5237d3e2d82 260-261
+tests/fixtures/fake-acp-agent.mjs
+  s_724a8398d1a00e::t_ce1661a2e5435f 500-503,506,538
+e2e/start-server.sh
+  s_724a8398d1a00e::t_59dcca05951fa2 68
+cordis.patch.yml
+  s_724a8398d1a00e::t_59dcca05951fa2 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "4fd5cb656a77440c82d2b258cc14676e6d6b59b8",
+  "prompts": {},
+  "sessions": {
+    "s_724a8398d1a00e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "019347f9-8309-4bd3-b717-f95bc56d1f25",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "bigcoder84 <41669762+bigcoder84@users.noreply.github.com>"
+    }
+  }
+}
