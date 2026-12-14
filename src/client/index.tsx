@@ -77,6 +77,12 @@ import { WORKTREE_GROUP_STYLES } from './worktree/worktree-group-styles.ts'
 import { WORKTREE_STYLES } from './worktree/worktree-styles.ts'
 import { USAGE_STYLES, createUsageStore, registerUsage } from './usage/index.ts'
 import { BACKGROUND_STYLES, registerBackground } from './background/index.ts'
+import {
+  SUGGESTION_STYLES,
+  createSuggestionApi,
+  createSuggestionSwitch,
+  registerSuggestions,
+} from './suggestion/index.ts'
 import type { UsageStorage } from './usage/index.ts'
 
 type DirectoryFace = ReturnType<PickerFace['face']>
@@ -145,7 +151,7 @@ const BROWSER_STORAGE: ScriptStorage &
 function installStyles(): () => void {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-anycli'
-  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}${BACKGROUND_STYLES}${UPDATE_STRIP_STYLES}`
+  tag.textContent = `${STYLES}${PICKER_STYLES}${TERMINAL_ENTRY_STYLES}${LAUNCH_SCRIPT_STYLES}${SESSION_TREE_STYLES}${SESSION_STATUS_STYLES}${SETTINGS_PAGE_STYLES}${CHANGES_STYLES}${WORKTREE_STYLES}${WORKTREE_GROUP_STYLES}${CONTEXT_METER_STYLES}${TOKEN_METER_STYLES}${USAGE_STYLES}${BACKGROUND_STYLES}${SUGGESTION_STYLES}${UPDATE_STRIP_STYLES}`
   document.head.append(tag)
   return () => {
     tag.remove()
@@ -306,6 +312,10 @@ export function apply(ctx: ClientContext): void {
     (input, init) => window.fetch(input, init),
   )
   registerSessionMarks(ctx)
+  // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
+  const suggestions = createSuggestionApi((input, init) => window.fetch(input, init))
+  const suggestionSwitch = createSuggestionSwitch(suggestions)
+  registerSuggestions(ctx, (sessionId) => directoryFace(ctx, sessionId), suggestions, suggestionSwitch)
   const settings = createFeatureSettings(BROWSER_STORAGE)
   // window.fetch needs its receiver, so it is wrapped rather than passed bare.
   const cliSwitches = createCliSwitches(
@@ -323,6 +333,7 @@ export function apply(ctx: ClientContext): void {
     // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,
+    suggestions: suggestionSwitch,
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

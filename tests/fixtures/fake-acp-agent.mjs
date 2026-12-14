@@ -24,6 +24,13 @@
 //   WHICH SPEED    report whether fast mode is on, as the turn would run
 //   STATUS         like Grok Build, report the context window on its status line, to a client
 //                  that asked for `x.ai/statusLine`
+//   SUGGEST <text> end the turn, then, as claude-agent-acp and codex-acp do for an AIR client,
+//                  publish <text> as the next message it predicts, in `session_info_update`'s
+//                  `_meta.promptSuggestions`, a moment after the prompt response; the next prompt
+//                  clears it with an empty list. Like the adapters, it predicts nothing when
+//                  started with CODEX_ACP_PROMPT_SUGGESTIONS or CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION
+//                  set to `false`
+//   WHICH SUGGESTIONS  report whether it was started to predict next messages
 // WHICH SPEED and STATUS take a trailing tag, so a scenario can find its own session by it.
 // Started with --grok it answers as Grok Build does: its fast mode is `fast`, valued by the
 // strings `true` and `false` under no category, it reports no modes of its own, and its
@@ -116,6 +123,14 @@ let asyncTasks = false
 let nativeSubagents = false
 let formElicitation = false
 let statusLine = false
+let airClient = false
+/** Sessions holding a published suggestion, which their next prompt clears. */
+let suggested = new Set()
+/** After the prompt response, as the adapters publish theirs. */
+const SUGGEST_DELAY_MS = 300
+const PREDICTS =
+  process.env.CODEX_ACP_PROMPT_SUGGESTIONS?.trim().toLowerCase() !== 'false' &&
+  process.env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION?.trim().toLowerCase() !== 'false'
 // Sessions whose turn is running, which a Grok always-approve switch does not reach.
 let runningTurns = new Set()
 let nextTaskId = 1
@@ -568,6 +583,16 @@ function takeAlwaysApprove(sessionId, meta) {
   sessions.set(sessionId, { ...sessions.get(sessionId), yolo: meta.yoloMode })
 }
 
+function publishSuggestion(sessionId, text) {
+  if (!airClient || !PREDICTS) return
+  suggested =
+    text === null ? new Set([...suggested].filter((id) => id !== sessionId)) : new Set([...suggested, sessionId])
+  update(sessionId, {
+    sessionUpdate: 'session_info_update',
+    _meta: { promptSuggestions: { suggestions: text === null ? [] : [{ text }] } },
+  })
+}
+
 function reportSessionState(sessionId, activity) {
   if (!GROK) return
   const row = { sessionId, yolo: sessions.get(sessionId)?.yolo === true, activity }
@@ -604,6 +629,14 @@ function runPrompt(sessionId, text) {
       process.stderr.write('codebuddy: quota exceeded for hy4-free\n')
     }
     return 'refusal'
+  }
+  if (text.trim() === 'WHICH SUGGESTIONS') {
+    say(sessionId, `suggestions=${PREDICTS ? 'on' : 'off'}`)
+    return 'end_turn'
+  }
+  if (/^SUGGEST\b/.test(text.trim())) {
+    say(sessionId, 'suggested')
+    return 'end_turn'
   }
   if (text.trim() === 'WHICH MODE') {
     say(sessionId, `mode=${currentMode}`)
@@ -648,6 +681,7 @@ async function handleRequest({ id, method, params }) {
         params.clientCapabilities?._meta?.jetbrains?.air?.capabilities?.includes('nativeSubagentSessions') === true
       formElicitation = params.clientCapabilities?.elicitation?.form != null
       statusLine = params.clientCapabilities?._meta?.['x.ai/statusLine'] === true
+      airClient = params.clientCapabilities?._meta?.jetbrains?.air != null
       return respond(id, {
         protocolVersion: 1,
         agentCapabilities: GROK ? { ...capabilities, _meta: { 'x.ai/session/turns/list': true } } : capabilities,
@@ -677,6 +711,7 @@ async function handleRequest({ id, method, params }) {
       return respond(id, {})
     case 'session/prompt': {
       const text = params.prompt.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(' ')
+      if (suggested.has(params.sessionId)) publishSuggestion(params.sessionId, null)
       runningTurns = new Set([...runningTurns, params.sessionId])
       reportSessionState(params.sessionId, 'working')
       const stopReason = await runPrompt(params.sessionId, text)
@@ -705,7 +740,10 @@ async function handleRequest({ id, method, params }) {
               },
             }
           : {}
-      return respond(id, { stopReason, usage: TURN_USAGE, ...meta })
+      respond(id, { stopReason, usage: TURN_USAGE, ...meta })
+      const prediction = /^SUGGEST\s+(.+)$/s.exec(text.trim())?.[1]
+      if (prediction !== undefined) setTimeout(() => publishSuggestion(params.sessionId, prediction), SUGGEST_DELAY_MS)
+      return undefined
     }
     default:
       return send({ id, error: { code: -32601, message: `unknown method ${method}` } })

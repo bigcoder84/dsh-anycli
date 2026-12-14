@@ -25,6 +25,7 @@ import { SETTINGS_TABS_STYLES, SettingsTabs } from './settings-tabs.tsx'
 import type { SettingsTab } from './settings-tabs.tsx'
 import { UsageSettingsSection } from './usage/index.ts'
 import type { UsageStore } from './usage/index.ts'
+import type { SuggestionSwitch } from './suggestion/index.ts'
 
 export const SETTINGS_TITLE = 'AnyCLI 设置'
 const CLI_TAB_LABEL = 'CLI 列表'
@@ -70,6 +71,7 @@ function optionalTab<T>(
  * @param props.cliSetup - the CLIs' download state the CLI list shows; absent leaves it out.
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
  * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
+ * @param props.suggestions - the ghost text's switch, listed with the interface switches; absent leaves it out.
  * @returns the settings page.
  */
 export function SettingsPage({
@@ -79,6 +81,7 @@ export function SettingsPage({
   cliSetup,
   commitSettings,
   usage,
+  suggestions,
 }: {
   readonly settings: FeatureSettings
   readonly cliPrefs: CliPrefs
@@ -86,6 +89,7 @@ export function SettingsPage({
   readonly cliSetup?: CliSetupStore | undefined
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
+  readonly suggestions?: SuggestionSwitch | undefined
 }): ReactElement {
   const tabs: readonly SettingsTab[] = [
     {
@@ -95,7 +99,11 @@ export function SettingsPage({
     },
     ...optionalTab(commitSettings, 'commit', COMMIT_TAB_LABEL, (api) => <CommitSettingsSection api={api} />),
     ...optionalTab(usage, 'usage', USAGE_TAB_LABEL, (store) => <UsageSettingsSection store={store} />),
-    { id: 'features', label: FEATURES_TAB_LABEL, render: () => <FeaturesSection settings={settings} /> },
+    {
+      id: 'features',
+      label: FEATURES_TAB_LABEL,
+      render: () => <FeaturesSection settings={settings} suggestions={suggestions} />,
+    },
     { id: 'notes', label: NOTES_TAB_LABEL, render: () => <ReleaseNotesSection /> },
   ]
   return (

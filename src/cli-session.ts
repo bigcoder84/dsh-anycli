@@ -28,6 +28,8 @@ import { CliSettings } from './session/cli-settings.ts'
 import type { ModelTarget } from './session/model-state.ts'
 import type { ReplayFields } from './session/outcomes.ts'
 import { PermissionQueue } from './session/permission-queue.ts'
+import { PromptSuggestions } from './session/prompt-suggestion.ts'
+import type { PromptSuggestion } from './session/prompt-suggestion.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
 import { readStep } from './session/read-step.ts'
 import { CliInbox } from './session/cli-inbox.ts'
@@ -66,6 +68,7 @@ export class CliSession {
   /** This dead session holds user input it can no longer deliver. */
   private owesInput = false
   private readonly readings = new UsageReadings()
+  private readonly suggestions = new PromptSuggestions()
   private readonly background: BackgroundWork
   private readonly subagents = new SubagentLog()
   private readonly inbox: CliInbox
@@ -85,6 +88,7 @@ export class CliSession {
       },
       onSend: (prompt) => {
         this.seen = new Set([...this.seen, ...prompt.ids])
+        this.suggestions.clear()
       },
       onEnd: (event, report) => {
         this.turnEnded(event, report)
@@ -102,6 +106,7 @@ export class CliSession {
       permissions: this.permissions,
       settings: this.settings,
       readings: this.readings,
+      suggestions: this.suggestions,
       reading: () => this.reading(),
       onToolUpdate: (update) => this.background.observeToolUpdate(update),
     })
@@ -181,6 +186,11 @@ export class CliSession {
   /** Tokens this process's turns have spent; undefined until a turn reports any. */
   get tokenUsage(): TokenUsage | undefined {
     return this.readings.tokenUsage
+  }
+
+  /** The next message the CLI predicts after its last turn; undefined when it predicted none. */
+  get promptSuggestion(): PromptSuggestion | undefined {
+    return this.suggestions.latest
   }
 
   /** The CLI's background work and subagents, each oldest first; empty for a CLI that reports none. */

@@ -10,6 +10,7 @@ import type { SubagentUpdate } from '../subagent-updates.ts'
 import type { CliSettings } from './cli-settings.ts'
 import { CANCELLED } from './permission-queue.ts'
 import type { PermissionQueue } from './permission-queue.ts'
+import type { PromptSuggestions } from './prompt-suggestion.ts'
 import { SubagentSessions } from './subagent-sessions.ts'
 import { TaskSessions } from './task-sessions.ts'
 import type { ToolMirror } from './tool-mirror.ts'
@@ -23,6 +24,7 @@ export interface InboxTargets {
   readonly permissions: PermissionQueue
   readonly settings: CliSettings
   readonly readings: UsageReadings
+  readonly suggestions: PromptSuggestions
   /**
    * Whether a harness turn is taking the CLI's output right now. Outside a turn nothing is
    * reading, and stale output would surface in the next turn. While cancelling, the user has
@@ -54,7 +56,7 @@ export class CliInbox {
    * @param sessionId - the session it is about; a subagent's own goes to its card.
    */
   update(update: SessionUpdate, sessionId?: string): void {
-    const { events, tools, settings, readings, reading } = this.targets
+    const { events, tools, settings, readings, suggestions, reading } = this.targets
     if (this.subagents.owns(sessionId)) {
       if (reading()) this.subagents.route(sessionId, update)
       return
@@ -70,6 +72,11 @@ export class CliInbox {
     }
     if (update.sessionUpdate === 'usage_update') {
       readings.observeContext(update)
+      return
+    }
+    // The next message the CLI predicts arrives after its turn, when nothing reads the session.
+    if (update.sessionUpdate === 'session_info_update') {
+      suggestions.observe(update._meta)
       return
     }
     const background = update.sessionUpdate === 'tool_call_update' && this.targets.onToolUpdate?.(update) === true

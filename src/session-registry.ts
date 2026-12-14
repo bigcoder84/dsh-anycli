@@ -15,6 +15,7 @@ import { probedSpeed } from './model-options.ts'
 import type { CliChoiceList, CliModeList, CliModelList, CliSpeedList } from './model-options.ts'
 import type { BackgroundTask } from './session/background-tasks.ts'
 import type { ContextUsage } from './session/context-usage.ts'
+import type { PromptSuggestion } from './session/prompt-suggestion.ts'
 import type { TokenUsage } from './session/token-usage.ts'
 import { addTokens } from './session/token-usage.ts'
 import type { PtcWrap } from './session/ptc-call.ts'
@@ -263,6 +264,18 @@ export class CliSessionRegistry {
     if (own !== undefined) return own
     const last = this.lastReadings.get(sessionId)
     return last?.provider === provider ? last.usage : undefined
+  }
+
+  /**
+   * Read the next message a session's CLI predicts. Unlike the context figures it dies with
+   * the CLI: a prediction answers the turn that process ran.
+   * @param sessionId - the harness session.
+   * @param provider - the CLI route the composer is showing.
+   * @returns the suggestion, or undefined while that CLI has none.
+   */
+  promptSuggestionFor(sessionId: string, provider: string): PromptSuggestion | undefined {
+    const live = this.sessions.get(sessionId)
+    return live?.provider === provider ? live.session.promptSuggestion : undefined
   }
 
   /**

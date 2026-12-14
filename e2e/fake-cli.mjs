@@ -941,6 +941,67 @@ await scenario('waited command: a command the turn waits on stays out of the bar
   if (turnEnds('WAITED 4000').length !== 1) throw new Error('a turn followed the command')
 })
 
+// claude-agent-acp and codex-acp publish the next message they predict after the turn ends; the
+// fake CLI does the same for SUGGEST.
+const ghost = () => page.locator('.dsh-cli-ghost')
+const composerEditor = () => page.locator('[contenteditable=true]').first()
+const editorText = async () => ((await composerEditor().textContent()) ?? '').trim()
+
+await scenario(
+  'suggestion: the predicted message shows as ghost text, and Tab writes it in without sending',
+  async () => {
+    const prompt = 'SUGGEST yes, add the tests'
+    await newCliSession(FAKE)
+    await send(prompt)
+    await idle(prompt)
+    await until(() => ghost().isVisible(), 'the ghost text', 15_000)
+    const shown = (await ghost().textContent()) ?? ''
+    if (!shown.includes('yes, add the tests') || !shown.includes('Tab')) throw new Error(`the ghost reads ${shown}`)
+    if (await page.locator('[data-composer-placeholder]').first().isVisible())
+      throw new Error('the placeholder shows under the ghost')
+    await shot('suggestion-ghost')
+    await composerEditor().click()
+    await page.keyboard.type('x')
+    await until(async () => !(await ghost().isVisible()), 'the ghost hidden while typing')
+    await page.keyboard.press('Backspace')
+    await until(() => ghost().isVisible(), 'the ghost back once the editor is empty')
+    await page.keyboard.press('Tab')
+    await until(async () => (await editorText()) === 'yes, add the tests', 'the suggestion in the editor')
+    if (await ghost().isVisible()) throw new Error('the ghost stayed after Tab')
+    await page.keyboard.type(' now')
+    if ((await editorText()) !== 'yes, add the tests now') throw new Error('the caret was not after the suggestion')
+    await shot('suggestion-accepted')
+    await sleep(1500)
+    if (turnEnds(prompt).length !== 1) throw new Error('Tab sent the suggestion')
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Backspace')
+    await until(async () => (await editorText()) === '', 'the editor emptied')
+    await sleep(1000)
+    if (await ghost().isVisible()) throw new Error('the taken suggestion came back')
+  },
+)
+
+await scenario('suggestion switch: switched off in settings, the ghost text goes at once', async () => {
+  const prompt = 'SUGGEST commit it'
+  const toggle = page.getByRole('switch', { name: '输入框里的下一句建议' })
+  const flip = async (checked) => {
+    await openAnycliSettings()
+    await page.getByRole('tab', { name: '界面交互' }).click()
+    await until(async () => (await toggle.isVisible()) && (await toggle.isEnabled()), 'the suggestion switch')
+    await toggle.click()
+    await until(async () => (await toggle.getAttribute('aria-checked')) === String(checked), `switch ${checked}`)
+    await closeSettings()
+  }
+  await newCliSession(FAKE)
+  await send(prompt)
+  await idle(prompt)
+  await until(() => ghost().isVisible(), 'the ghost text', 15_000)
+  await flip(false)
+  await until(async () => !(await ghost().isVisible()), 'the ghost gone once switched off')
+  await flip(true)
+  await until(() => ghost().isVisible(), 'the ghost back once switched on', 15_000)
+})
+
 await scenario('not installed: choosing a CLI that is missing explains what is wrong', async () => {
   await newCliSession('Missing CLI')
   await send('anyone there')

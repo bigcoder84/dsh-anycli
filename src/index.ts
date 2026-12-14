@@ -18,14 +18,11 @@ import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-user-questions'
 import { CliBridgeAdapter } from './adapter.ts'
-import { registerBackgroundRoutes } from './background-route.ts'
 import { CliSwitchBridge } from './cli-switch-bridge.ts'
-import { createCliSetup, registerCliSetupRoute } from './cli-setup/index.ts'
+import { createCliSetup } from './cli-setup/index.ts'
 import type { CliSetup } from './cli-setup/index.ts'
 import { readHomeFile } from './home-file.ts'
 import type { HomeFile } from './home-file.ts'
-import { registerCliSwitchRoute } from './cli-switch-routes.ts'
-import { registerContextRoute } from './context-route.ts'
 import { CliSwitches, formatSwitches, parseSwitches } from './cli-switches.ts'
 import { CONFIG_SCHEMA } from './config.ts'
 import type { Config } from './config.ts'
@@ -38,29 +35,23 @@ import { cliRoute } from './constants.ts'
 import { ModelCacheFile } from './model-cache.ts'
 import { CliModelCatalog } from './model-catalog.ts'
 import type { CliModelList } from './model-options.ts'
-import { modeRoutes } from './mode-bridge.ts'
-import { registerModeRoute } from './mode-routes.ts'
 import type { ImageRef } from './prompt-images.ts'
 import { probeModels } from './model-probe.ts'
 import { auxiliaryStream } from './review-route.ts'
 import { npxCacheDir, startFromNpxCache } from './npx-cache.ts'
-import { registerCommitMessageRoute } from './commit/commit-route.ts'
 import type { CommitRouteDeps } from './commit/commit-route.ts'
 import { chooseRoute } from './commit/commit-suggest.ts'
 import { createCommitService } from './commit/commit-service.ts'
 import { CommitSettingsStore, parseCommitSettings } from './commit/commit-settings.ts'
-import { gitHandler, registerGitRoutes } from './git/git-routes.ts'
-import type { GitWebServer } from './git/git-routes.ts'
-import type { RouteConnection } from './route-auth.ts'
 import { readPtcWrap } from './session/ptc-call.ts'
 import { CliSessionRegistry } from './session-registry.ts'
 import type { CliAgentConfig, SessionStart } from './session-registry.ts'
 import { openStdioTransport } from './stdio-transport.ts'
 import { startOnWindows } from './windows-command.ts'
+import { SuggestionSettings, parseSuggestionSettings } from './suggestion-settings.ts'
 import { CliUserPrompts } from './user-prompts.ts'
 import { LoginPath, diskDirs, runShell } from './login-path.ts'
-import { registerUsageRoutes } from './usage/index.ts'
-import type { UsageConnection } from './usage/index.ts'
+import { serveWebRoutes } from './web-routes.ts'
 import type { AcpTransport, TransportHandlers } from './transport.ts'
 
 export type { CliAgentConfig } from './session-registry.ts'
@@ -76,9 +67,6 @@ declare module '@deepseek-ai/cordis' {
      * call this plugin makes so the package does not have to depend on it.
      */
     attachments?: { readImage(ref: ImageRef, signal?: AbortSignal): Promise<{ data: Uint8Array }> }
-    /** The harness's web server and its trust checks, narrowed to what the routes use. */
-    webServer: GitWebServer
-    connection: RouteConnection & UsageConnection
   }
 }
 
@@ -91,7 +79,7 @@ const PLUGIN_HOME = 'anycli'
 const MODEL_CACHE_FILE = 'models.json'
 const CLI_SWITCHES_FILE = 'cli-switches.json'
 const COMMIT_SETTINGS_FILE = 'commit-message.json'
-const USAGE_SETTINGS_FILE = 'provider-usage.json'
+const SUGGESTION_SETTINGS_FILE = 'prompt-suggestions.json'
 const MODEL_PROBE_DIR = 'model-probe'
 
 /** Service behind `ctx.cliBridge`. */
@@ -104,6 +92,8 @@ export default class CliBridge extends Service {
   private readonly catalog: CliModelCatalog
   private readonly switches: CliSwitchBridge
   private readonly setup: CliSetup
+  /** Read before any CLI starts: switched off, a CLI starts told not to predict. */
+  private readonly suggestions = this.loadSuggestions()
   /** Ends any model probe still running when this plugin goes away. */
   private readonly probes = new AbortController()
   private readonly prompts = new CliUserPrompts({
@@ -164,7 +154,7 @@ export default class CliBridge extends Service {
     this.registerRoutes()
     this.followSessions()
     followCompactCommand(ctx, this.registry)
-    this.serveWebRoutes()
+    this.serveRoutes()
   }
 
   /**
@@ -175,6 +165,24 @@ export default class CliBridge extends Service {
     const { text, file } = this.readHomeFile(CLI_SWITCHES_FILE)
     const providers = agents.map((agent) => cliRoute(agent.id))
     return new CliSwitches(providers, parseSwitches(text), (disabled) => file.write(formatSwitches(disabled)))
+  }
+
+  /** Read from the plugin's home, which is known once the service is constructed. */
+  private loadSuggestions(): SuggestionSettings {
+    const { text, file } = this.readHomeFile(SUGGESTION_SETTINGS_FILE)
+    return new SuggestionSettings(parseSuggestionSettings(text), (next) => file.write(next))
+  }
+
+  private serveRoutes(): void {
+    serveWebRoutes(this.ctx, {
+      registry: this.registry,
+      catalog: this.catalog,
+      switches: this.switches,
+      setup: this.setup,
+      suggestions: this.suggestions,
+      readHomeFile: (name) => this.readHomeFile(name),
+      commitRouteDeps: (child) => this.commitRouteDeps(child),
+    })
   }
 
   /** Downloads, installs and version checks run the way the CLIs start, on the same PATH. */
@@ -217,57 +225,6 @@ export default class CliBridge extends Service {
   private homePath(...segments: string[]): string {
     const resolveHome = this.ctx.get('dshHomePath') ?? ((...parts: string[]) => join(homedir(), '.dsh', ...parts))
     return resolveHome(...segments)
-  }
-
-  /**
-   * The 变更 panel's git routes and the composer's mode route. Taken as optional
-   * dependencies: a harness without a web server (a headless run) still gets the CLIs,
-   * just not the panel's backend.
-   */
-  private serveWebRoutes(): void {
-    this.ctx.inject(['webServer', 'connection'], (child) => {
-      const handler = gitHandler(
-        (spec) => child.subprocess.spawn(spec),
-        child.connection,
-        (message) => child.logger.warn(message),
-      )
-      child.effect(() => registerGitRoutes(child.webServer, handler), 'anycli: git routes')
-      child.effect(
-        () =>
-          registerModeRoute(
-            child.webServer,
-            modeRoutes({ registry: this.registry, catalog: this.catalog }),
-            child.connection,
-            (message) => child.logger.warn(message),
-          ),
-        'anycli: mode route',
-      )
-      child.effect(
-        () => registerCliSwitchRoute(child.webServer, this.switches, child.connection, (m) => child.logger.warn(m)),
-        'anycli: CLI switch route',
-      )
-      child.effect(
-        () => registerCliSetupRoute(child.webServer, this.setup, child.connection, (m) => child.logger.warn(m)),
-        'anycli: CLI setup route',
-      )
-      child.effect(
-        () => registerCommitMessageRoute(child.webServer, this.commitRouteDeps(child), child.connection),
-        'anycli: commit message route',
-      )
-      child.effect(
-        () => registerContextRoute(child.webServer, this.registry, child.connection),
-        'anycli: context route',
-      )
-      child.effect(
-        () => registerBackgroundRoutes(child.webServer, this.registry, child.connection),
-        'anycli: background routes',
-      )
-      child.effect(() => {
-        const { text, readFailed, file } = this.readHomeFile(USAGE_SETTINGS_FILE)
-        const settings = { text, readFailed, write: (next: string) => file.write(next) }
-        return registerUsageRoutes(child.webServer, child.connection, { settings, warn: (m) => child.logger.warn(m) })
-      }, 'anycli: usage routes')
-    })
   }
 
   /**
@@ -371,7 +328,7 @@ export default class CliBridge extends Service {
 
   private openTransport(agent: CliAgentConfig, cwd: string, handlers: TransportHandlers): AcpTransport {
     const fromCache = startFromNpxCache(
-      { argv: [agent.command, ...agent.args], env: this.loginPath.apply(agent.env) },
+      { argv: [agent.command, ...agent.args], env: this.loginPath.apply(this.suggestions.envFor(agent.env)) },
       {
         npxCache: npxCacheDir(process.env, homedir(), process.platform),
         path: process.env.PATH,

@@ -130,7 +130,7 @@ describe('apply', () => {
     expect(inject).toEqual(['slots', 'modelDirectories', 'sessions'])
   })
 
-  it('registers the model picker, the session marks, the context meter, the background views and the settings section in their slots', () => {
+  it('registers the model picker, the session marks, the context meter, the background views, the ghost text and the settings section in their slots', () => {
     const h = harness()
     expect(h.registrations.map(({ options }) => [options.id, options.name, options.order])).toEqual([
       ['dsh-anycli.picker', 'conversation.input.right', 1000],
@@ -139,6 +139,7 @@ describe('apply', () => {
       ['dsh-anycli.background-tasks', 'conversation.input.dock', 10],
       ['dsh-anycli.background-badge', 'sidebar.session.row.trailing', undefined],
       ['dsh-anycli.session-status-mark', 'sidebar.session.row.trailing', undefined],
+      ['dsh-anycli.suggestion-ghost', 'conversation.input.overlay', undefined],
       ['dsh-anycli.usage', 'sidebar.footer.action', undefined],
       ['dsh-anycli.settings', 'settings.section', 50],
       ['dsh-anycli.settings', 'settings.section.icon', undefined],
@@ -170,6 +171,7 @@ describe('apply', () => {
     expect(tag?.textContent).toContain('.dsh-cli-picker-popover')
     expect(tag?.textContent).toContain('.dsh-cli-session-mark')
     expect(tag?.textContent).toContain('.dsh-cli-terminal-entry')
+    expect(tag?.textContent).toContain('.dsh-cli-ghost')
     expect(tag?.textContent).toContain('[data-row-key^="session:"]')
     expect(tag?.textContent).toContain('.dsh-anycli-changes-row')
     expect(tag?.textContent).toContain('.dsh-wt-dialog')
@@ -246,6 +248,21 @@ describe('apply', () => {
     expect(registered(h, 'dsh-anycli.background-badge').options.inject('s2')).toEqual({ running: badge.running })
     // The bar and the badge follow the same counts.
     expect(bar.counts).toBe(badge.running)
+  })
+
+  it('hands the ghost text the session, the suggestion route and the one switch every session shares', () => {
+    const h = harness()
+    const ghost = registered(h, 'dsh-anycli.suggestion-ghost').options.inject('s1') as Record<string, unknown>
+    expect(Object.keys(ghost).sort()).toEqual([
+      'directory',
+      'load',
+      'select',
+      'session',
+      'suggestionSwitch',
+      'suggestions',
+    ])
+    const other = registered(h, 'dsh-anycli.suggestion-ghost').options.inject('s2') as Record<string, unknown>
+    expect(other.suggestionSwitch).toBe(ghost.suggestionSwitch)
   })
 })
 

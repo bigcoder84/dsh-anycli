@@ -9,6 +9,8 @@ import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { FEATURES } from './feature-settings.ts'
 import type { FeatureInfo, FeatureSettings } from './feature-settings.ts'
 import { useStore } from './store.ts'
+import { SuggestionRow } from './suggestion/index.ts'
+import type { SuggestionSwitch } from './suggestion/index.ts'
 
 const FEATURES_INTRO = 'AnyCLI 在 DeepSeek Harness 上加入的交互。关闭某一项即恢复原来的交互，立即生效。'
 const PAGE_CLASS = 'dsh-anycli-settings'
@@ -41,9 +43,16 @@ function FeatureRow({
 
 /**
  * @param props.settings - the feature settings the switches read and write.
+ * @param props.suggestions - the ghost text's switch, which the plugin keeps; absent leaves it out.
  * @returns the section.
  */
-export function FeaturesSection({ settings }: { readonly settings: FeatureSettings }): ReactElement {
+export function FeaturesSection({
+  settings,
+  suggestions,
+}: {
+  readonly settings: FeatureSettings
+  readonly suggestions?: SuggestionSwitch | undefined
+}): ReactElement {
   const flags = useStore(settings)
   return (
     <section>
@@ -52,6 +61,7 @@ export function FeaturesSection({ settings }: { readonly settings: FeatureSettin
         {FEATURES.map((feature) => (
           <FeatureRow key={feature.id} feature={feature} enabled={flags[feature.id]} settings={settings} />
         ))}
+        {suggestions === undefined ? null : <SuggestionRow store={suggestions} />}
       </ul>
     </section>
   )

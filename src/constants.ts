@@ -113,6 +113,12 @@ export const CLI_SETUP_ROUTE = '/dsh-anycli/cli-setup'
 export const CONTEXT_ROUTE = '/dsh-anycli/context'
 
 /**
+ * The route of the composer's ghost text: the next message a session's CLI predicts, and the
+ * switch that turns predictions on and off.
+ */
+export const SUGGESTION_ROUTE = '/dsh-anycli/suggestion'
+
+/**
  * Prefix of the background task routes: the composer's task bar and the session list call
  * `<prefix>/<operation>`, one of {@link BACKGROUND_OPERATIONS}.
  */
