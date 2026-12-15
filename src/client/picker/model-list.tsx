@@ -8,7 +8,6 @@
 
 import { useRef } from 'react'
 import type { ReactElement } from 'react'
-import { rankByName } from '@deepseek-ai/dsh-client-ui-primitives'
 import { compactDescription } from '../../constants.ts'
 import type { DirectoryBadge, DirectoryState } from '../choices.ts'
 import { isRow } from '../menu-models.ts'
@@ -19,6 +18,7 @@ import type { LabelFor } from './hosted-slots.tsx'
 import { useListKeys } from './list-keys.ts'
 import { BoltIcon, SearchIcon } from './picker-icons.tsx'
 import { effortStops, shownName } from './picker-model.ts'
+import { rankByName } from './rank-by-name.ts'
 import {
   PICKER_BADGE_CLASS,
   PICKER_BOLT_CLASS,

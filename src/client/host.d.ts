@@ -81,7 +81,6 @@ declare module '@deepseek-ai/dsh-client-ui-primitives' {
     guards(event: KeyboardEvent): boolean
     dispose(): void
   }
-  export function rankByName<T extends { readonly name: string }>(items: readonly T[], query: string): readonly T[]
 }
 
 /** The harness shares this at runtime; the plugin has no other use for its full types. */

@@ -5,6 +5,9 @@
 `src/stdio-transport.ts` adapts the process teardown ladder and ACP wiring from
 `packages/subagent/subagent-acp/src/run.ts` in
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
+`src/client/picker/rank-by-name.ts` ports the model search ranking from
+`packages/client/ui-primitives/src/rank-by-name.ts` in the same project, which DSH 0.3.0 no
+longer exports.
 
 MIT License
 
