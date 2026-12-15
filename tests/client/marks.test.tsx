@@ -75,6 +75,16 @@ describe('MarkGlyph', () => {
     ['minimax', 'url(#'],
     ['stepfun', 'currentColor'],
     ['xiaomi', '#FF6900'],
+    ['qwen', '#082dff'],
+    ['doubao', '#A569FF'],
+    ['wenxin', '#012F8D'],
+    ['longcat', '#29E154'],
+    ['ling', '#144DFF'],
+    ['kwaikat', 'currentColor'],
+    ['mistral', '#E10500'],
+    ['meta', 'url(#'],
+    ['gemma', 'url(#'],
+    ['nvidia', '#74B71B'],
     ['unknown', 'currentColor'],
   ] as const)('draws the %s model mark', (id, paint) => {
     const svg = render(<MarkGlyph id={id} size={14} />).container.querySelector('svg')
@@ -83,8 +93,26 @@ describe('MarkGlyph', () => {
     expect(svg?.outerHTML).toContain(paint)
   })
 
+  // A shape with a colour of its own keeps it; only the uncoloured ones take the gradient.
+  it.each([
+    ['wenxin', '#012F8D'],
+    ['longcat', '#29E154'],
+  ] as const)('keeps the %s mark’s own colours beside its gradient or the theme colour', (id, own) => {
+    const paths = Array.from(render(<MarkGlyph id={id} size={14} />).container.querySelectorAll('path'), (path) =>
+      path.getAttribute('fill'),
+    )
+    expect(paths).toContain(own)
+    expect(paths.filter((fill) => fill !== own)).not.toHaveLength(0)
+  })
+
+  // Their outlines nest holes inside shapes, which only the even-odd rule leaves open.
+  it.each(['meta', 'gemma', 'longcat', 'ling'] as const)('cuts the %s mark’s holes', (id) => {
+    const svg = render(<MarkGlyph id={id} size={14} />).container.querySelector('svg')
+    expect(svg?.getAttribute('fill-rule')).toBe('evenodd')
+  })
+
   // Several gradient marks on one page must each paint with their own defs.
-  it.each(['minimax'] as const)('gives every %s mark its own defs', (id) => {
+  it.each(['minimax', 'wenxin', 'meta', 'gemma'] as const)('gives every %s mark its own defs', (id) => {
     const { container } = render(
       <>
         <MarkGlyph id={id} size={14} />

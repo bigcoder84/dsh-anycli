@@ -49,6 +49,10 @@ ownership and no-endorsement terms apply there.
 - Claude: [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) call for
   written permission to use its logo beyond naming Claude Code in plain text. No such
   permission has been confirmed. The license below covers only the SVG path.
+- Qwen, Doubao, Wenxin (shown for ERNIE), LongCat, Ling, KwaiKAT, Mistral, Meta (shown for
+  Llama), Gemma and NVIDIA (shown for Nemotron): the SVG paths from lobe-icons as published in
+  `@lobehub/icons-static-svg` 1.107.0, under the license below. Meta is its one-piece outline
+  painted with two blues from the colour mark, and Gemma's gradient leaves out its palest stop.
 - OpenAI (shown for Codex), Claude, Pi, OpenCode, CodeBuddy, Kimi, Grok, DeepSeek, Hunyuan,
   Zhipu, MiniMax and StepFun: the SVG paths from
   [lobe-icons](https://github.com/lobehub/lobe-icons) v6.15.0, under this license:

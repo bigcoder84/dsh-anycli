@@ -41,6 +41,38 @@ describe('modelMarkOf', () => {
     ['openrouter', 'tencent/hy4-preview', 'Hy4 preview', 'hunyuan'],
     ['openrouter', 'zhipu/glm-5.3', 'GLM 5.3', 'zhipu'],
     ['openrouter', 'stepfun/step-4', 'Step-4', 'stepfun'],
+    // Chinese makers whose models aggregators such as OpenRouter and OpenCode list.
+    ['openrouter', 'qwen/qwen3-coder', 'Qwen3 Coder', 'qwen'],
+    ['cli-opencode', 'alibaba/qwq-32b', 'QwQ 32B', 'qwen'],
+    ['openrouter', 'x/max-preview', '通义千问 Max', 'qwen'],
+    ['cli-opencode', 'volcengine/doubao-seed-code', 'Doubao Seed Code', 'doubao'],
+    ['openrouter', 'bytedance-seed/seed-oss-36b-instruct', 'Seed OSS 36B', 'doubao'],
+    ['openrouter', 'baidu/ernie-4.5-300b-a47b', 'ERNIE 4.5 300B A47B', 'wenxin'],
+    ['openrouter', 'x/x1-turbo', '文心 X1 Turbo', 'wenxin'],
+    ['openrouter', 'meituan/longcat-flash-chat', 'LongCat Flash Chat', 'longcat'],
+    ['openrouter', 'inclusionai/ling-1t', 'Ling-1T', 'ling'],
+    ['openrouter', 'x/ring-flash-2.0', 'Ring Flash 2.0', 'ling'],
+    ['openrouter', 'kwaipilot/kat-coder-pro', 'KAT-Coder-Pro V1', 'kwaikat'],
+    ['openrouter', 'x/kat-dev-72b-exp', 'KAT Dev 72B', 'kwaikat'],
+    ['ollama', 'kat-v1-40b', 'kat-v1-40b', 'kwaikat'],
+    ['openrouter', 'x/coder-1', '快手 Coder', 'kwaikat'],
+    ['ollama', 'ling-coder-lite', 'ling-coder-lite', 'ling'],
+    ['ollama', 'ling-pro', 'ling-pro', 'ling'],
+    // And makers from elsewhere.
+    ['openrouter', 'mistralai/devstral-medium', 'Devstral Medium', 'mistral'],
+    ['cli-opencode', 'mistral/codestral-latest', 'Codestral', 'mistral'],
+    ['openrouter', 'x/magistral-medium-2506', 'Magistral Medium', 'mistral'],
+    ['cli-opencode', 'open-mixtral-8x22b', 'Mixtral 8x22B', 'mistral'],
+    ['ollama', 'mathstral:7b', 'mathstral:7b', 'mistral'],
+    ['openrouter', 'meta-llama/llama-4-maverick', 'Llama 4 Maverick', 'meta'],
+    ['ollama', 'codellama:13b', 'CodeLlama 13B', 'meta'],
+    ['openrouter', 'google/gemma-3-27b-it', 'Gemma 3 27B', 'gemma'],
+    ['openrouter', 'nvidia/nemotron-nano-9b-v2', 'Nemotron Nano 9B V2', 'nvidia'],
+    // A model one maker builds on another's is the builder's.
+    ['openrouter', 'nvidia/llama-3.3-nemotron-super-49b', 'Llama 3.3 Nemotron Super 49B', 'nvidia'],
+    ['openrouter', 'nvidia/qwen3-nemotron-32b', 'Qwen3 Nemotron 32B', 'nvidia'],
+    ['openrouter', 'nvidia/mistral-nemo-minitron-8b-base', 'Mistral NeMo Minitron 8B', 'nvidia'],
+    ['openrouter', 'deepseek/deepseek-r1-distill-qwen-32b', 'R1 Distill Qwen 32B', 'deepseek'],
   ])('reads %s %s (%s) as %s', (provider, model, name, mark) => {
     expect(modelMarkOf({ provider, model, name })).toBe(mark)
   })
@@ -60,12 +92,17 @@ describe('modelMarkOf', () => {
   })
 
   it('claims nothing for a provider it knows nothing about', () => {
-    expect(modelMarkOf({ provider: 'openrouter', model: 'qwen3.8-max', name: 'Qwen3.8 Max' })).toBeUndefined()
+    expect(modelMarkOf({ provider: 'openrouter', model: 'big-pickle', name: 'Big Pickle' })).toBeUndefined()
   })
 
   it('does not mistake words that merely contain the vendor hints', () => {
     expect(modelMarkOf({ provider: 'openrouter', model: 'polk2', name: 'Polk2' })).toBeUndefined()
     expect(modelMarkOf({ provider: 'openrouter', model: 'pro3', name: 'Pro3' })).toBeUndefined()
     expect(modelMarkOf({ provider: 'openrouter', model: 'one-step-guide', name: 'One Step Guide' })).toBeUndefined()
+    expect(modelMarkOf({ provider: 'openrouter', model: 'ollama-bridge', name: 'Ollama Bridge' })).toBeUndefined()
+    expect(modelMarkOf({ provider: 'openrouter', model: 'spring-2', name: 'Spring 2' })).toBeUndefined()
+    expect(modelMarkOf({ provider: 'openrouter', model: 'bernie-1', name: 'Bernie 1' })).toBeUndefined()
+    expect(modelMarkOf({ provider: 'openrouter', model: 'katana-2', name: 'Katana 2' })).toBeUndefined()
+    expect(modelMarkOf({ provider: 'openrouter', model: 'seedling-1', name: 'Seedling 1' })).toBeUndefined()
   })
 })
