@@ -3,13 +3,12 @@ import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { CliBridgeAdapter, DEFAULT_MODEL_ID } from '../src/adapter.ts'
 import type { CliSession } from '../src/cli-session.ts'
-import type { PtcWrap } from '../src/session/ptc-call.ts'
 
 const FINISH: StreamChunk = { type: 'finish', reason: { kind: 'stop' } }
 const LEVELS = { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }], defaultEffort: ReasoningEffortId('high') }
 const CURRENT_TURN: ReadonlySet<string> = new Set(['m1'])
 
-function setup(ptcWrapFor: (provider: string, sessionId: string) => PtcWrap | undefined = () => undefined) {
+function setup(checkPreset: (provider: string, sessionId: string) => void = () => undefined) {
   const stream = vi.fn(async function* (): AsyncGenerator<StreamChunk> {
     yield FINISH
   })
@@ -20,7 +19,7 @@ function setup(ptcWrapFor: (provider: string, sessionId: string) => PtcWrap | un
   const adapter = new CliBridgeAdapter({
     labelFor: (provider) => (provider === 'cli-x' ? 'X CLI' : undefined),
     resolveSession,
-    ptcWrapFor: vi.fn(ptcWrapFor),
+    checkPreset: vi.fn(checkPreset),
     currentTurnMessageIds: () => CURRENT_TURN,
     modelsFor: (provider) => [
       { provider, id: DEFAULT_MODEL_ID, name: 'Small（默认）' },
@@ -108,14 +107,8 @@ describe('CliBridgeAdapter.stream', () => {
     expect(stream).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: 'high' }))
   })
 
-  it('tells the session to wrap its tool calls in a PTC session', async () => {
-    const { adapter, stream } = setup(() => ({ timeoutMs: 600_000 }))
-    await collect(adapter.stream(request()))
-    expect(stream).toHaveBeenCalledWith(expect.objectContaining({ ptc: { timeoutMs: 600_000 } }))
-  })
-
   // Checked before the session is resolved, so a CLI that cannot run here is never started.
-  it('refuses before starting the CLI when the PTC runtime cannot host it', async () => {
+  it('refuses before starting the CLI when the session’s preset cannot run it', async () => {
     const { adapter, resolveSession } = setup(() => {
       throw new LlmError('no', 'CLI_WRONG_PRESET')
     })

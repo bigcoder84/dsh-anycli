@@ -17,8 +17,8 @@ import type { BackgroundTask } from './session/background-tasks.ts'
 import type { ContextUsage } from './session/context-usage.ts'
 import type { PromptSuggestion } from './session/prompt-suggestion.ts'
 import type { TokenUsage } from './session/token-usage.ts'
+import { checkCliPreset } from './session/standard-preset.ts'
 import { addTokens } from './session/token-usage.ts'
-import type { PtcWrap } from './session/ptc-call.ts'
 import type { ToolOutcome } from './tool-record.ts'
 
 /** One CLI that speaks ACP over stdio. */
@@ -73,8 +73,6 @@ export interface RegistryDeps {
   getAgent(sessionId: string): Agent | undefined
   /** The preset this agent runs under, if any. */
   composedPreset(agent: Agent): string | undefined
-  /** How the host's PTC runtime takes a mirrored call; undefined when it cannot. */
-  ptcWrap(): PtcWrap | undefined
   ask(agent: Agent, request: PermissionAsk, signal: AbortSignal): Promise<ApprovalOutcome>
   warn(message: string): void
   /** Someone chose this CLI, so starting it is now acceptable. */
@@ -129,8 +127,6 @@ interface SettingState {
 const ERROR_CODES: Readonly<Record<Setting, string>> = { mode: 'CLI_MODE_FAILED', speed: 'CLI_SPEED_FAILED' }
 
 const NO_MESSAGES: ReadonlySet<string> = new Set()
-/** This preset's tool executor only accepts `run_code`, so mirrored calls go out wrapped in it. */
-const PTC_PRESET = 'ptc'
 
 function without<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {
   return new Map([...map].filter(([candidate]) => candidate !== key))
@@ -413,20 +409,15 @@ export class CliSessionRegistry {
   }
 
   /**
-   * Decide whether a step's tool calls go out wrapped in `run_code`.
+   * Refuse a CLI step in a session whose preset cannot run a CLI; see standard-preset.ts.
    * @param provider - the requested CLI route.
    * @param sessionId - the harness session.
-   * @returns the wrap in PTC mode, otherwise undefined.
-   * @throws when the PTC runtime cannot run the wrapping program: every mirrored call
-   *   would be refused while the CLI carried on doing the work unseen.
+   * @throws when the session began in PTC mode.
    */
-  ptcWrapFor(provider: string, sessionId: string): PtcWrap | undefined {
+  checkPreset(provider: string, sessionId: string): void {
     const agent = this.deps.getAgent(sessionId)
-    if (agent === undefined || this.deps.composedPreset(agent) !== PTC_PRESET) return undefined
-    const wrap = this.deps.ptcWrap()
-    if (wrap !== undefined) return wrap
-    const name = this.labelFor(provider) ?? provider
-    throw new LlmError(`${name} 不支持当前的 PTC 运行时，请切回标准模式。`, 'CLI_WRONG_PRESET')
+    if (agent === undefined) return
+    checkCliPreset(this.deps.composedPreset(agent), this.labelFor(provider) ?? provider)
   }
 
   /**

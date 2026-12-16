@@ -74,6 +74,10 @@ export interface Harness {
   readonly tools: Registration[]
   readonly agents: Map<string, Agent>
   readonly presets: Map<Context, string>
+  /** The presets the plugin asked the harness to switch sessions to. */
+  readonly presetSelect: ReturnType<typeof vi.fn>
+  /** Sessions that have begun a turn, which the harness then keeps on their preset. */
+  readonly started: Set<Session>
   readonly logs: Message[]
   readonly modelUpdates: string[]
   readonly dshHome: string
@@ -94,6 +98,11 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
   const tools: Registration[] = []
   const agents = new Map<string, Agent>()
   const presets = new Map<Context, string>()
+  const presetSelect = vi.fn((agent: Agent, preset: string) => {
+    presets.set(agent.ctx, preset)
+    return Promise.resolve(preset)
+  })
+  const started = new Set<Session>()
   const logs: Message[] = []
   const modelUpdates: string[] = []
   const review: ReviewMock = { providers: [], models: {}, failModels: [], requests: [] }
@@ -129,11 +138,28 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
       return () => undefined
     },
   })
-  root.provide('agents', { get: (id: string) => agents.get(id), list: () => [...agents.values()] })
+  root.provide('agents', {
+    get: (id: string) => agents.get(id),
+    list: () => [...agents.values()],
+    turnBoundaryOf: (session: Session) => ({ openTurnStartSeq: null, lastTurn: started.has(session) ? 1 : 0 }),
+  })
   root.provide('subprocess', { spawn: subprocess.spawn.bind(subprocess) })
-  root.provide('agentPresets', { composedPreset: (ctx: Context) => presets.get(ctx) })
+  root.provide('agentPresets', { composedPreset: (ctx: Context) => presets.get(ctx), select: presetSelect })
   if (homePath) root.provide('dshHomePath', (...segments: string[]) => join(dshHome, ...segments))
-  return { root, subprocess, adapters, tools, agents, presets, logs, modelUpdates, dshHome, review }
+  return {
+    root,
+    subprocess,
+    adapters,
+    tools,
+    agents,
+    presets,
+    presetSelect,
+    started,
+    logs,
+    modelUpdates,
+    dshHome,
+    review,
+  }
 }
 
 export function addAgent(

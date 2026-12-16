@@ -43,7 +43,6 @@ function setup(overrides: Partial<RegistryDeps> = {}) {
   const deps: RegistryDeps = {
     getAgent: (id) => (id === agent.id ? agent : undefined),
     composedPreset: () => undefined,
-    ptcWrap: () => ({ timeoutMs: 600_000 }),
     onCliSelected: vi.fn(),
     ask: vi.fn(() => Promise.resolve('allowed-once' as const)),
     warn: vi.fn(),
@@ -227,13 +226,6 @@ describe('resolveSession', () => {
     expect(() => setup().registry.resolveSession('cli-x', 'nope')).toThrow(
       expect.objectContaining({ code: 'CLI_START_FAILED' }),
     )
-  })
-
-  // The harness runs PTC sessions' mirror calls inside run_code, so the CLI can start there too.
-  it('runs in PTC mode', () => {
-    const { registry, deps } = setup({ composedPreset: () => 'ptc' })
-    registry.resolveSession('cli-x', 'dsh-1')
-    expect(deps.createSession).toHaveBeenCalledTimes(1)
   })
 
   // A harness permission preset belongs to harness routes. CLI sessions run under
@@ -887,24 +879,23 @@ describe('disposal', () => {
   })
 })
 
-describe('ptcWrapFor', () => {
-  it('wraps nothing outside PTC mode', () => {
-    const { registry } = setup({ composedPreset: () => 'standard' })
-    expect(registry.ptcWrapFor('cli-x', 'dsh-1')).toBeUndefined()
-    expect(registry.ptcWrapFor('cli-x', 'nope')).toBeUndefined()
+describe('checkPreset', () => {
+  it('lets a CLI run under any preset but PTC, and in a session it does not know', () => {
+    const { registry } = setup({ composedPreset: () => 'cordis' })
+    expect(() => registry.checkPreset('cli-x', 'dsh-1')).not.toThrow()
+    expect(() => registry.checkPreset('cli-x', 'nope')).not.toThrow()
   })
 
-  it('wraps by the PTC runtime in PTC mode', () => {
+  // Only a session that began in PTC mode before CLI sessions were kept on the standard
+  // preset can still be there, and that preset's executor takes nothing but run_code.
+  it('refuses a session that began in PTC mode', () => {
     const { registry } = setup({ composedPreset: () => 'ptc' })
-    expect(registry.ptcWrapFor('cli-x', 'dsh-1')).toEqual({ timeoutMs: 600_000 })
-  })
-
-  // Unwrapped, every mirrored call would be refused while the CLI carried on unseen.
-  it('refuses a PTC runtime that cannot run the wrapping program', () => {
-    const { registry } = setup({ composedPreset: () => 'ptc', ptcWrap: () => undefined })
-    const refuse = () => registry.ptcWrapFor('cli-x', 'dsh-1')
-    expect(refuse).toThrow(expect.objectContaining({ code: 'CLI_WRONG_PRESET' }))
-    expect(refuse).toThrow('X CLI 不支持当前的 PTC 运行时')
+    expect(() => registry.checkPreset('cli-x', 'dsh-1')).toThrow(
+      expect.objectContaining({
+        code: 'CLI_WRONG_PRESET',
+        message: 'X CLI 只能在标准模式下运行，这个会话是 PTC 模式。请新建会话后再选 X CLI。',
+      }),
+    )
   })
 })
 

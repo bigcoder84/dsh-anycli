@@ -59,11 +59,21 @@ const THUMB = PICKER_THUMB_SIZE
 // sessions DSH runs, and never decides what a CLI may do. A CLI that reports its own modes has
 // them in the picker, and the button flags one without the usual approvals; the access mode
 // stays reachable through /permission. If the harness changes its markup both controls show.
+// A CLI has no agent presets either (standard, PTC, creator...), so the new session's preset
+// picker and the header's preset label step aside once the composer is on one; the server keeps
+// such a session on the standard preset (session/standard-preset.ts). The picker shares a parent
+// with the composer bar, and the label is the one header item with the preset glyph.
 // As the composer's row runs out of width it turns the model text off through its own
 // variable; the mark stays.
+const ON_CLI_COMPOSER = ':has(> [data-slot="conversation.composer.bar"] [data-cli-session])'
+const ON_CLI_CONVERSATION = ':has(> [data-slot="conversation.header"]):has([data-composer-card] [data-cli-session])'
+const PRESET_LABEL = ':has(> [data-icon="dsw-icon-agent-preset-outline-regular"])'
+
 export const PICKER_STYLES = `
 [data-slot="conversation.input.right"]:has(.${P}) + [data-slot="conversation.input.model"] { display: none !important; }
 [data-composer-card]:has([data-cli-session]) [aria-label^="访问模式"] { display: none !important; }
+${ON_CLI_COMPOSER} [data-slot="conversation.hero.agentPreset"] { display: none !important; }
+${ON_CLI_CONVERSATION} [data-slot="conversation.session.header.actions"] ${PRESET_LABEL} { display: none !important; }
 .${P} { position: relative; display: inline-flex; min-width: 0; }
 .${PICKER_TRIGGER_CLASS} {
   anchor-name: var(--dsh-cli-picker-anchor);

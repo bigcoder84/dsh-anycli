@@ -231,7 +231,6 @@ function sessionRegistry(): CliSessionRegistry {
   const deps = {
     getAgent: () => undefined,
     composedPreset: () => undefined,
-    ptcWrap: () => undefined,
     onCliSelected: vi.fn(),
     ask: vi.fn(),
     warn: vi.fn(),

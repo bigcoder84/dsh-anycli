@@ -557,14 +557,26 @@ await scenario('context: a status line fills the context meter', async () => {
   await shot('context-status-line')
 })
 
-// A PTC session runs the CLI through run_code; nothing refuses a CLI outright any more.
-await scenario('PTC: a CLI turn runs in a PTC session', async () => {
+// A CLI has no agent presets: once the composer is on one, DSH's preset picker steps aside, a
+// session begun in another mode runs on the standard preset, and its header names no preset.
+const presetSeat = () => page.locator('button[title="选择新任务使用的 Agent 预设"]')
+const presetLabel = () =>
+  page.locator('[data-slot="conversation.session.header.actions"] [data-icon="dsw-icon-agent-preset-outline-regular"]')
+await scenario('presets: a CLI hides the preset picker and runs on the standard preset', async () => {
   await newSession('PTC')
+  if (!(await presetSeat().isVisible())) throw new Error('no preset picker on a DSH session')
   await chooseModel(FAKE, 'Fake Small')
-  await send('ptc echo')
-  await untilText('echo: ptc echo')
-  await idle('ptc echo')
-  await shot('ptc-session')
+  await until(async () => !(await presetSeat().isVisible()), 'the preset picker to step aside')
+  await shot('preset-cli-new')
+  await send('preset echo')
+  await untilText('echo: preset echo')
+  await idle('preset echo')
+  const presets = sessionEvents('preset echo')
+    .filter((event) => event.type === 'agent-preset/selected')
+    .map((event) => event.data.agentPreset)
+  if (presets.at(-1) !== 'standard') throw new Error(`presets: ${presets.join()}`)
+  if (await presetLabel().first().isVisible()) throw new Error('the header names a preset')
+  await shot('preset-cli-session')
 })
 
 await scenario('marks: the picker, its tabs and the session list say which CLI is which', async () => {

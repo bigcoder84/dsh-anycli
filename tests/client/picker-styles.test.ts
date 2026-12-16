@@ -48,6 +48,49 @@ describe('PICKER_STYLES', () => {
     expect(displayOf('access')).toBe('none')
   })
 
+  // A CLI has no agent presets, so DSH's preset picker on a new session and the preset label in
+  // a session's header step aside. DSH 0.3 wraps each plugin's slot content in an element of its
+  // own; 0.2 renders it straight into the slot.
+  describe.each([
+    ['without slot wrappers', (html: string) => html],
+    [
+      'inside slot wrappers',
+      (html: string) => `<div data-plugin="preset" data-slot-item style="display: contents">${html}</div>`,
+    ],
+  ])("the harness's agent preset, %s", (_shape, wrap) => {
+    function conversation(trigger: string): void {
+      document.head.innerHTML = `<style>${PICKER_STYLES}</style>`
+      document.body.innerHTML = `
+<div>
+  <div data-slot="conversation.header" style="display: contents"><header>
+    <div data-slot="conversation.session.header.actions" style="display: contents">
+      ${wrap('<span id="label" title="标准模式"><svg data-icon="dsw-icon-agent-preset-outline-regular"></svg>标准模式</span>')}
+      ${wrap('<button id="terminal" type="button">终端</button>')}
+    </div>
+  </header></div>
+  <div>
+    <div><div id="seat" data-slot="conversation.hero.agentPreset" style="display: contents"><button>标准模式</button></div></div>
+    <div data-slot="conversation.composer.bar">
+      <div data-composer-card><span class="${classes.PICKER_CLASS}">${trigger}</span></div>
+    </div>
+  </div>
+</div>`
+    }
+
+    it('shows on a session that runs on DSH', () => {
+      conversation('<button type="button">DeepSeek</button>')
+      expect(displayOf('seat')).not.toBe('none')
+      expect(displayOf('label')).not.toBe('none')
+    })
+
+    it('steps aside on a session that runs on a CLI, and leaves the header’s other actions', () => {
+      conversation('<button type="button" data-cli-session>GPT</button>')
+      expect(displayOf('seat')).toBe('none')
+      expect(displayOf('label')).toBe('none')
+      expect(displayOf('terminal')).not.toBe('none')
+    })
+  })
+
   // Codex Subscription's label draws its bolt before the model's name; the button keeps one
   // bolt, its own, after the level, the same as for a CLI's fast mode.
   it("moves the bolt another plugin's label draws to after the level", () => {

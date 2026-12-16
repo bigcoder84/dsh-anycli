@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { Service } from '@deepseek-ai/cordis'
 import type z from '@deepseek-ai/schemastery'
-import type {} from '@deepseek-ai/dsh-agent'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-subprocess'
@@ -43,7 +43,8 @@ import type { CommitRouteDeps } from './commit/commit-route.ts'
 import { chooseRoute } from './commit/commit-suggest.ts'
 import { createCommitService } from './commit/commit-service.ts'
 import { CommitSettingsStore, parseCommitSettings } from './commit/commit-settings.ts'
-import { readPtcWrap } from './session/ptc-call.ts'
+import { keepStandardPreset } from './session/standard-preset.ts'
+import type { PresetDeps } from './session/standard-preset.ts'
 import { CliSessionRegistry } from './session-registry.ts'
 import type { CliAgentConfig, SessionStart } from './session-registry.ts'
 import { openStdioTransport } from './stdio-transport.ts'
@@ -124,8 +125,6 @@ export default class CliBridge extends Service {
       isEnabled: (provider) => switches.isEnabled(provider),
       getAgent: (sessionId) => ctx.agents.get(sessionId as SessionId),
       composedPreset: (agent) => ctx.get('agentPresets')?.composedPreset(agent.ctx),
-      // Read per step: the runtime is another plugin's service and may be reloaded.
-      ptcWrap: () => readPtcWrap(ctx.get('ptcRuntime')),
       ask: (agent, request, signal) => this.prompts.approve(agent, request, signal),
       warn: (message) => ctx.logger.warn(message),
       onCliSelected: (provider) => this.catalog.ensureListed(provider),
@@ -270,7 +269,7 @@ export default class CliBridge extends Service {
     return new CliBridgeAdapter({
       labelFor: (provider) => registry.labelFor(provider),
       resolveSession: (provider, sessionId) => registry.resolveSession(provider, sessionId),
-      ptcWrapFor: (provider, sessionId) => registry.ptcWrapFor(provider, sessionId),
+      checkPreset: (provider, sessionId) => registry.checkPreset(provider, sessionId),
       currentTurnMessageIds: (sessionId) => registry.currentTurnMessageIds(sessionId),
       modelsFor: (provider) => catalog.listModels(provider),
       modelName: (provider, model) => catalog.modelName(provider, model),
@@ -293,10 +292,33 @@ export default class CliBridge extends Service {
     }
   }
 
+  /** A CLI session runs on the standard preset; see standard-preset.ts. */
+  private keepCliOnStandard(agent: Agent): void {
+    const provider = agent.model.current()?.provider
+    if (provider !== undefined && this.registry.isCliRoute(provider)) void keepStandardPreset(this.presetDeps(), agent)
+  }
+
+  private presetDeps(): PresetDeps {
+    const { ctx } = this
+    return {
+      composedPreset: (agent) => ctx.get('agentPresets')?.composedPreset(agent.ctx),
+      hasStarted: (agent) => {
+        const turns = ctx.agents.turnBoundaryOf(agent.session)
+        return turns.openTurnStartSeq !== null || turns.lastTurn > 0
+      },
+      selectPreset: (agent, preset) => ctx.get('agentPresets')?.select(agent, preset) ?? Promise.resolve(),
+      warn: (message) => ctx.logger.warn(message),
+    }
+  }
+
   private followSessions(): void {
     const { ctx, registry, probes } = this
     ctx.on('agent/created', ({ agent }) => {
       registry.routeAgent(agent)
+      // After the harness has finished announcing the agent: switching its preset logs an event.
+      queueMicrotask(() => {
+        this.keepCliOnStandard(agent)
+      })
       return undefined
     })
     // The Web client creates a session under the default preset and switches it
@@ -312,10 +334,21 @@ export default class CliBridge extends Service {
           registry.routeAgent(agent)
         } catch (error: unknown) {
           ctx.logger.warn(`anycli: could not select the CLI for ${sessionId}: ${String(error)}`)
+          return
         }
+        this.keepCliOnStandard(agent)
       })
     })
-    ctx.on('session/event', (session, event) => registry.observeEvent(session.id, event))
+    ctx.on('session/event', (session, event) => {
+      registry.observeEvent(session.id, event)
+      if (event.type !== 'model/selection') return
+      // Deferred for the same reason as the preset switch above: the selection is still
+      // being published, and switching the preset logs an event of its own.
+      queueMicrotask(() => {
+        const agent = ctx.agents.get(session.id)
+        if (agent !== undefined) this.keepCliOnStandard(agent)
+      })
+    })
     ctx.on('agent/disposed', ({ agent }) => registry.disposeSession(agent.id))
     ctx.effect(
       () => () => {

@@ -74,7 +74,11 @@ export async function openHarness() {
   async function newSession(preset) {
     await page.getByRole('button', { name: '新建会话' }).last().click()
     await sleep(700)
-    await page.locator('button[title="选择新任务使用的 Agent 预设"]').click()
+    // A new session opens on the model last used, and a CLI has no presets, so the picker for
+    // them steps aside there; DSH's own models bring it back.
+    const seat = page.locator('button[title="选择新任务使用的 Agent 预设"]')
+    if (!(await seat.isVisible())) await chooseCli('DeepSeek')
+    await seat.click()
     await sleep(400)
     const name = new RegExp(preset)
     await page
