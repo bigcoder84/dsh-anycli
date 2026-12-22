@@ -37,5 +37,13 @@ export const V1_0_5: ReleaseNote = {
         },
       ],
     },
+    {
+      heading: '📄 文档',
+      items: [
+        {
+          text: 'README 里模型选择器、后台任务和子代理的配图换成了现在的模型：Claude Code 是 Opus 5.6、Fable 5.2、Sonnet 5.6 和 Haiku 5.5，Codex CLI 是 6.3 Astra、6.2 Sol、6.1 Terra 和 6 Luna。',
+        },
+      ],
+    },
   ],
 }
