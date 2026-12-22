@@ -55,6 +55,51 @@ export const DEFAULT_MODEL_ID = 'default'
  */
 export const DEFAULT_MODEL_SUFFIX = '（默认）'
 
+/** What tells a listed model apart here. */
+interface ListedModel {
+  readonly value: string
+  readonly name: string
+}
+
+/** Vendor words may lead an id, but no digits: those would belong to the version. */
+const LEADING_WORDS = '(?:[a-z]+-)*'
+/** Only a release date may follow; anything else names a variant or a longer version. */
+const RELEASE_DATE = '(?:-\\d{8})?'
+
+const slugOf = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-|-$/gu, '')
+
+/**
+ * Whether an id spells out a display name: `claude-fable-5-2` does "Fable 5.2". The name has to
+ * hold a word and a version, as either alone could belong to a different model.
+ */
+function spellsName(id: string, name: string): boolean {
+  const slug = slugOf(name)
+  if (!/[a-z]/u.test(slug) || !/\d/u.test(slug)) return false
+  return new RegExp(`^${LEADING_WORDS}${slug}${RELEASE_DATE}$`, 'u').test(slugOf(id))
+}
+
+/**
+ * The id a CLI lists a model under now. A session keeps the id its user picked, while a newer
+ * CLI may list that very model under another one: claude-agent-acp 0.101 listed Fable 5.2 as
+ * `claude-fable-5-2`, and 0.119 lists it as `fable`. Asked for the old id it switches and answers
+ * with the new one, which reads like a switch that did not happen, and the picker has no row by
+ * the old id. The server side and the picker find the row by the same rule.
+ * @param listed - the CLI's rows.
+ * @param model - the id a user picked, perhaps from an older version's list.
+ * @returns the id itself while it is listed or when no single row is that model, so the CLI
+ *   gets to judge it; the row's id otherwise.
+ */
+export function listedId(listed: readonly ListedModel[], model: string): string {
+  if (listed.some(({ value }) => value === model)) return model
+  const rows = listed.filter(({ value, name }) => value !== DEFAULT_MODEL_ID && spellsName(model, name))
+  const [row] = rows
+  return row !== undefined && rows.length === 1 ? row.value : model
+}
+
 /** Path prefix of the 变更 panel's git routes; the browser posts to `<prefix>/<operation>`. */
 export const GIT_ROUTE_PREFIX = '/dsh-anycli/git'
 

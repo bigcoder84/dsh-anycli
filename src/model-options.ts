@@ -6,7 +6,7 @@
  */
 
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
-import { compactDescription, DEFAULT_MODEL_ID, fastModeEnds } from './constants.ts'
+import { compactDescription, DEFAULT_MODEL_ID, fastModeEnds, listedId } from './constants.ts'
 
 /** One model a CLI offers. */
 export interface CliModelOption {
@@ -200,8 +200,9 @@ export function readSpeedList(configOptions: ConfigOptions): CliSpeedList | unde
  */
 export function probedSpeed(known: CliModelList | undefined, model: string | undefined): CliSpeedList | undefined {
   if (known === undefined) return undefined
-  if (model === undefined || model === DEFAULT_MODEL_ID || model === known.current) return known.speed
-  return known.speeds?.[model] ?? undefined
+  const listed = model === undefined ? DEFAULT_MODEL_ID : listedId(known.options, model)
+  if (listed === DEFAULT_MODEL_ID || listed === known.current) return known.speed
+  return known.speeds?.[listed] ?? undefined
 }
 
 /**

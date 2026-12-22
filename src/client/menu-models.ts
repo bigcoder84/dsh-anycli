@@ -6,7 +6,7 @@
  * @module dsh-anycli/client/menu-models
  */
 
-import { CLI_ROUTE_PREFIX } from '../constants.ts'
+import { CLI_ROUTE_PREFIX, isCliRoute, listedId } from '../constants.ts'
 import { cliModels } from './choices.ts'
 import type {
   DirectoryBadge,
@@ -162,6 +162,14 @@ function listing(state: DirectoryState): Listing {
   return { label: MENU_LABEL, sections, unlisted: undefined }
 }
 
+/** The row of the selection. A CLI may have renamed the model's id since it was picked. */
+function currentRow(rows: readonly MenuRow[], selection: DirectoryState['current']): MenuRow | undefined {
+  if (selection == null || !isCliRoute(selection.provider)) return rows.find((row) => isRow(row, selection))
+  const { provider } = selection
+  const listed = rows.filter((row) => row.provider === provider).map(({ model, name }) => ({ value: model, name }))
+  return rows.find((row) => isRow(row, { provider, model: listedId(listed, selection.model) }))
+}
+
 /**
  * List what the model control offers a session.
  * @param state - the session's model directory.
@@ -169,7 +177,8 @@ function listing(state: DirectoryState): Listing {
  */
 export function menuModels(state: DirectoryState): MenuModels {
   const listed = listing(state)
-  const current = listed.sections.flatMap((section) => section.rows).find((row) => isRow(row, state.current))
+  const rows = listed.sections.flatMap((section) => section.rows)
+  const current = currentRow(rows, state.current)
   const efforts = effortLevels(current?.reasoning)
   const chosen = state.current?.reasoningEffort ?? current?.reasoning?.defaultEffort
   return {

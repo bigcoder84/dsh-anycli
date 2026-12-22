@@ -120,6 +120,17 @@ describe('modeRoutes state', () => {
     expect(deps.registry.switchSpeed).toHaveBeenCalledWith('dsh-1', 'cli-codex', 'on')
   })
 
+  // A session may still hold the id an older CLI version listed the model under.
+  it('finds the fast mode of a model whose id the CLI has renamed', () => {
+    const known: CliModelList = {
+      ...KNOWN_SLOW,
+      options: [...KNOWN_SLOW.options, { value: 'fable', name: 'Fable 5.2' }],
+      speeds: { fable: FAST },
+    }
+    const { routes } = setup({ selectedModel: () => 'claude-fable-5-2' }, () => known)
+    expect(routes.modeState('dsh-1', 'cli-codex').speed).toEqual(FAST)
+  })
+
   it("prefers the live CLI's own report", () => {
     const live = { ...FAST, current: 'on' }
     const { routes } = setup({ isLive: () => true, speedStateFor: () => ({ speed: live }) })

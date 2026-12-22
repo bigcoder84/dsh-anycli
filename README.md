@@ -321,7 +321,7 @@ OpenCode（项目的 `opencode.json`）：
   name: dsh-anycli
   config:
     agents:
-      - { id: claude, name: Claude Code, command: npx, args: [-y, '@agentclientprotocol/claude-agent-acp@0.101.0'] }
+      - { id: claude, name: Claude Code, command: npx, args: [-y, '@agentclientprotocol/claude-agent-acp@0.119.1'] }
       - { id: kimi, name: Kimi CLI, command: npx, args: [-y, '@moonshot-ai/kimi-code@2.5.2', acp] }
       - { id: codex, name: Codex CLI, command: npx, args: [-y, '@agentclientprotocol/codex-acp@2.14.1'] }
       - { id: pi, name: PI CLI, command: npx, args: [-y, 'pi-acp@0.0.34'] }
@@ -353,7 +353,7 @@ OpenCode（项目的 `opencode.json`）：
 ## 已知限制
 
 - 不支持 fork 和回滚。`/compact` 由 CLI 自己压缩，见[压缩上下文](#压缩上下文)。
-- 运行中发的消息按 DSH 自己的设置排队或插话。排队的消息由 DSH 等这一轮结束后再发。插话的消息在 CLI 声明支持 `_session/steering` 扩展时（目前已知 Claude Code 和 Codex CLI）直接送进 CLI 正在跑的这一轮；不支持的 CLI 仍等这一轮结束后再发。DSH 只在 step 之间交出插话，对 CLI 会话来说就是 CLI 每次调用工具的时候，所以 CLI 一直在输出文字、没有调用工具时，插话也要等到这一轮结束。Codex 用提问工具等你回答时也是这样，请在提问卡片里回答。
+- 运行中发的消息按 DSH 自己的设置排队或插话。排队的消息由 DSH 等这一轮结束后再发。插话的消息在 CLI 声明支持 `_session/steering` 扩展时（目前已知 Claude Code 和 Codex CLI）直接送进 CLI 正在跑的这一轮；不支持的 CLI 仍等这一轮结束后再发。Claude Code 收到插话时会先等正在跑的命令结束，不会中断它。DSH 只在 step 之间交出插话，对 CLI 会话来说就是 CLI 每次调用工具的时候，所以 CLI 一直在输出文字、没有调用工具时，插话也要等到这一轮结束。Codex 用提问工具等你回答时也是这样，请在提问卡片里回答。
 - CLI 会话按 **CLI 自己的原生模式**运行，DSH 的权限预设（`/permission`）只用于 DSH 自己的模型路由，两套互不转换。插件按 CLI 维度读取并缓存它通过 ACP `category: "mode"` 报告的模式集合，option id 与名字原样保留；CLI 何时发权限请求由它自己的模式决定，插件只把请求转发给 DSH 审批卡片，不代为放行。README 开头「审批与停止」表里的 auto / 手动模式就是各 CLI 自己的模式，配置和版本不同结果也可能不同。这份集合就是模型选择器底部的「CLI 模式」：选项按 CLI 报来的名字列出，选中即把该 id 原样发给 CLI，会话里的 CLI 进程已在运行时马上生效，进程还没起来时则跟着下一条消息一起发出（悬停有标注）；CLI 一个模式都没报告时这一行不出现；无论报没报，CLI 会话里都不显示 DSH 的访问模式控件，仍可用 `/permission` 切换。CLI 问不问由它自己的模式决定，访问模式只影响问了之后由谁来答（见[审批与停止](#审批与停止)）。
 - 「EXP 自动审查」的 reviewer 请求会转给一个非 CLI 的 stateless 模型路由，不会进入 CLI 会话历史。这个路由必须在插件配置里用 `reviewProvider`（必填，不能是 CLI）和 `reviewModel`（可选，不填就用该提供方的第一个模型）指定；插件不会替你挑选，因为审查请求带着对话内容，自动挑选会把代码和费用交给你没选过的提供方。没配置时这个预设会提示去配置或改用其它预设。CLI 模型的推理等级不会带过去，审查模型按它自己的默认等级运行。这是请求路由的技术兼容，不代表 CLI 会话改用 DSH 权限预设。
 - 只转发你自己写的消息和定时任务，DSH 写给自己模型的提醒不会发给 CLI。图片在 CLI 声明支持图片（ACP `promptCapabilities.image`，比如 Claude Code）时随消息发过去；不支持的 CLI 只收到一行说明图片被省略的文字。

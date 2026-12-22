@@ -5,7 +5,7 @@
 
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { abortable } from '../abortable.ts'
-import { DEFAULT_MODEL_ID } from '../constants.ts'
+import { DEFAULT_MODEL_ID, listedId } from '../constants.ts'
 import { readModelList } from '../model-options.ts'
 import type { CliModelList } from '../model-options.ts'
 import type { AcpTransport } from '../transport.ts'
@@ -27,7 +27,8 @@ export interface ModelTarget {
 
 /** The model side of one CLI session. */
 export class ModelState {
-  private optionId: string | undefined
+  /** The model option as this session last reported it in full. */
+  private reported: CliModelList | undefined
   /** The model a new session started on, which the `default` selection stands for. */
   private cliDefault: string | undefined
   /** The CLI's model as far as is known; unset while a change is unconfirmed. */
@@ -49,7 +50,7 @@ export class ModelState {
    */
   adopt(options: ConfigOptions, isNewSession: boolean): void {
     const list = readModelList(options)
-    this.optionId = list?.configId
+    this.reported = list
     this.active = list?.current
     if (isNewSession) this.cliDefault = list?.current
     this.onOptions?.(options, isNewSession)
@@ -57,7 +58,9 @@ export class ModelState {
 
   /** The CLI reported a change of its own. */
   observe(options: ConfigOptions): void {
-    this.active = readModelList(options)?.current ?? this.active
+    const list = readModelList(options)
+    this.reported = list ?? this.reported
+    this.active = list?.current ?? this.active
     this.onOptions?.(options, false)
   }
 
@@ -69,9 +72,13 @@ export class ModelState {
    */
   async apply(model: string | undefined, where: ModelTarget, signal: AbortSignal | undefined): Promise<void> {
     const known = this.knownModels?.()
-    const target = model === undefined || model === DEFAULT_MODEL_ID ? (this.cliDefault ?? known?.current) : model
-    if (target === undefined || target === this.active) return
-    const optionId = this.optionId ?? known?.configId ?? CONVENTIONAL_MODEL_OPTION_ID
+    const chosen = model === undefined || model === DEFAULT_MODEL_ID ? (this.cliDefault ?? known?.current) : model
+    if (chosen === undefined) return
+    // The session's own report goes first: what is known ahead of it may be an older version's.
+    const list = this.reported ?? known
+    const target = list === undefined ? chosen : listedId(list.options, chosen)
+    if (target === this.active) return
+    const optionId = list?.configId ?? CONVENTIONAL_MODEL_OPTION_ID
     // The CLI may still carry out a request this side stops waiting for, so from here
     // its model is unknown until confirmed. The next step will then always set it.
     this.active = undefined

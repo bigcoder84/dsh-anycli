@@ -243,6 +243,26 @@ describe('CliModelCatalog', () => {
     expect(catalog.modelName('cli-x', 'gone')).toBe('gone')
   })
 
+  // A session left on `claude-fable-5-2` by claude-agent-acp 0.101.0, seen with 0.119.1's list.
+  it('names and levels a model by the row it moved to when the CLI renamed its id', async () => {
+    const levels = (current: string) => ({ configId: 'effort', current, options: [{ value: current, name: current }] })
+    const { catalog } = setup(() =>
+      Promise.resolve({
+        configId: 'model',
+        current: 'opus',
+        options: [
+          { value: 'opus', name: 'Opus 5.6' },
+          { value: 'fable', name: 'Fable 5.2' },
+        ],
+        efforts: { opus: levels('low'), fable: levels('high') },
+      }),
+    )
+    catalog.ensureListed('cli-x')
+    await settled()
+    expect(catalog.modelName('cli-x', 'claude-fable-5-2')).toBe('Fable 5.2')
+    expect(catalog.reasoning('cli-x', 'claude-fable-5-2')?.defaultEffort).toBe('high')
+  })
+
   describe('lists kept from an earlier run', () => {
     const OLD: CliModelList = { configId: 'model', current: 'old', options: [{ value: 'old', name: 'Old' }] }
 

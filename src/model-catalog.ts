@@ -8,7 +8,7 @@
  */
 
 import type { LlmModelInfo, LlmModelReasoningInfo } from '@deepseek-ai/dsh-llm'
-import { DEFAULT_MODEL_ID, DEFAULT_MODEL_SUFFIX } from './constants.ts'
+import { DEFAULT_MODEL_ID, DEFAULT_MODEL_SUFFIX, listedId } from './constants.ts'
 import { learnEfforts, reasoningFor } from './model-efforts.ts'
 import { olderVersions } from './model-versions.ts'
 import type { CliEffortList, CliModeList, CliModelList, CliModelOption } from './model-options.ts'
@@ -116,7 +116,7 @@ export class CliModelCatalog {
    */
   reasoning(provider: string, model: string): LlmModelReasoningInfo | undefined {
     const list = this.lists.get(provider)
-    return list === undefined ? undefined : reasoningFor(list, model)
+    return list === undefined ? undefined : reasoningFor(list, listedId(list.options, model))
   }
 
   /**
@@ -146,7 +146,7 @@ export class CliModelCatalog {
   modelName(provider: string, model: string): string {
     const list = this.lists.get(provider)
     if (list === undefined) return model
-    return model === DEFAULT_MODEL_ID ? this.defaultName(list) : nameOf(list, model)
+    return model === DEFAULT_MODEL_ID ? this.defaultName(list) : nameOf(list, listedId(list.options, model))
   }
 
   /**

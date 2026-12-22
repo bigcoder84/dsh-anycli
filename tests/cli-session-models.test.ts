@@ -72,6 +72,27 @@ describe('CliSession model selection', () => {
     expect(fake.setConfigCalls.map((call) => call.value)).toEqual(['large', 'small'])
   })
 
+  it('remembers the switch through a report that leaves the model out', async () => {
+    const mode: SessionConfigOption = {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      currentValue: 'plan',
+      options: [{ value: 'plan', name: 'Plan' }],
+    }
+    const { fake, session } = withModels(
+      (t) => {
+        t.update({ sessionUpdate: 'config_option_update', configOptions: [mode] })
+        return 'end_turn' as const
+      },
+      () => 'end_turn' as const,
+    )
+    await collect(session.stream({ messages: [user('1', 'one')], model: 'large' }))
+    await collect(session.stream({ messages: [user('1', 'one'), user('2', 'two')], model: 'default' }))
+    expect(fake.setConfigCalls.map((call) => call.value)).toEqual(['large', 'small'])
+  })
+
   it('does not touch the model on a continuation step', async () => {
     const { fake, session } = withModels((t) => {
       t.update(toolCall('a', { status: 'completed' }))
@@ -101,6 +122,33 @@ describe('CliSession model selection', () => {
       code: 'CLI_MODEL_FAILED',
     })
     expect(fake.prompts).toEqual([])
+  })
+
+  // Recorded from claude-agent-acp: 0.101.0 listed Fable 5.2 as `claude-fable-5-2`, 0.119.1
+  // lists it as `fable` and answers a switch to the old id with `fable`.
+  it('switches to the row a chosen model moved to when a newer CLI renamed its id', async () => {
+    const { fake, session } = setup(
+      () => 'end_turn' as const,
+      () => 'end_turn' as const,
+    )
+    const claude = (currentValue: string): SessionConfigOption => ({
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue,
+      options: [
+        { value: 'default', name: 'Default (recommended)', description: 'Opus 5.6' },
+        { value: 'opus', name: 'Opus 5.6' },
+        { value: 'fable', name: 'Fable 5.2' },
+      ],
+    })
+    fake.configOptions = [claude('opus')]
+    fake.setConfigResult = [claude('fable')]
+    await collect(session.stream({ messages: [user('1', 'one')], model: 'claude-fable-5-2' }))
+    await collect(session.stream({ messages: [user('1', 'one'), user('2', 'two')], model: 'claude-fable-5-2' }))
+    expect(fake.setConfigCalls).toEqual([{ sessionId: 'acp-1', configId: 'model', value: 'fable' }])
+    expect(fake.prompts).toHaveLength(2)
   })
 
   it('accepts a switch the CLI confirms', async () => {

@@ -159,6 +159,26 @@ describe('menuModels on a CLI', () => {
     expect(models.unlisted).toBe('Claude Code')
   })
 
+  // A session keeps the id its user picked; claude-agent-acp 0.119.1 lists that model as `fable`.
+  it('finds the current model by the row it moved to when the CLI renamed its id', () => {
+    const renamed = {
+      ...CLAUDE,
+      models: [
+        { id: 'default', name: 'Opus 5.6（默认）' },
+        { id: 'fable', name: 'Fable 5.2', reasoning: REASONING },
+      ],
+    }
+    const current = { provider: 'cli-claude', model: 'claude-fable-5-2' }
+    const models = menuModels({ groups: [renamed], current })
+    expect(models.current).toMatchObject({ model: 'fable', name: 'Fable 5.2' })
+    expect(models.effort?.effort).toBe('high')
+  })
+
+  it('has no current model when the CLI no longer lists it', () => {
+    const current = { provider: 'cli-claude', model: 'claude-fable-5-2' }
+    expect(menuModels(state({ current })).current).toBeUndefined()
+  })
+
   // The host passes the catalog's description through to the browser directory. Keep it
   // on the row so the menu can show a CLI's cost multiplier as small print beside the name.
   it('carries the cost multiplier through without touching the name', () => {

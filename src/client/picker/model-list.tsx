@@ -76,7 +76,7 @@ function defaultLabel(row: MenuRow): string | undefined {
 
 function Row(props: { readonly row: MenuRow; readonly list: ModelListProps }): ReactElement {
   const { row, list } = props
-  const selected = isRow(row, list.state.current)
+  const selected = isRow(row, list.models.current)
   const note = compactDescription(row.description)
   const hosted = list.labelFor?.(row, 'menu', selected, shownName(row.name))
   const badge = row.badge === undefined || hosted !== undefined ? undefined : badgeText(row.badge)

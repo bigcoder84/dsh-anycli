@@ -57,7 +57,7 @@ cat > "$E2E_ROOT/e2e.patch.yml" <<YAML
       - id: claude
         name: Claude Code
         command: npx
-        args: [-y, '@agentclientprotocol/claude-agent-acp@0.101.0']
+        args: [-y, '@agentclientprotocol/claude-agent-acp@0.119.1']
       - id: kimi
         name: Kimi CLI
         command: npx

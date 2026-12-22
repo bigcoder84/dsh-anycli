@@ -45,6 +45,17 @@ describe('the picker button', () => {
     expect(trigger().textContent).toContain('请选择模型')
   })
 
+  // Right after an update the session still holds the id the older CLI listed the model under.
+  it('names and marks a model whose id the CLI has renamed', async () => {
+    const claude = { ...CLAUDE_GROUP, models: [{ id: 'fable', name: 'Fable 5.2' }] }
+    const h = renderPicker({
+      state: { groups: [claude], current: { provider: claude.id, model: 'claude-fable-5-2' } },
+    })
+    expect(trigger().textContent).toContain('Fable 5.2')
+    await openPicker(h)
+    expect(rows().map((row) => row.getAttribute('aria-checked'))).toEqual(['true'])
+  })
+
   it.each([
     ['an addressed subagent', { overrides: { available: false } }],
     ['a removed session', { session: { removed: true } }],
