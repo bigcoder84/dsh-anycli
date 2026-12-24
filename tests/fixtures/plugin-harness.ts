@@ -14,7 +14,7 @@ import type { Fiber, Message } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { GenerateOptions, LlmAdapter, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
-import type { ToolDefinition, ToolRegistrationOptions } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition, ToolsService } from '@deepseek-ai/dsh-tools'
 import CliBridge from '../../src/index.ts'
 import type { CliAgentConfig, Config } from '../../src/index.ts'
 import { DEFAULT_MODEL_ID } from '../../src/constants.ts'
@@ -51,10 +51,8 @@ export const BROKEN: CliAgentConfig = {
 export const fake = <T>(fields: Partial<T>): T => fields as T
 export const sid = (id: string): SessionId => id as SessionId
 
-interface Registration {
-  readonly definition: ToolDefinition
-  readonly options: ToolRegistrationOptions | undefined
-}
+/** A registry the plugin included, which the harness reads for each session's tools. */
+type ToolSource = Parameters<ToolsService['include']>[0]
 
 interface ReviewMock {
   /** Providers the harness advertises besides the CLIs. */
@@ -71,7 +69,7 @@ export interface Harness {
   readonly root: Context
   readonly subprocess: NodeSubprocess
   readonly adapters: { providers: string[]; adapter: LlmAdapter }[]
-  readonly tools: Registration[]
+  readonly tools: ToolSource[]
   readonly agents: Map<string, Agent>
   readonly presets: Map<Context, string>
   /** The presets the plugin asked the harness to switch sessions to. */
@@ -95,7 +93,7 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
   const root = new Context()
   const subprocess = new NodeSubprocess()
   const adapters: Harness['adapters'] = []
-  const tools: Registration[] = []
+  const tools: ToolSource[] = []
   const agents = new Map<string, Agent>()
   const presets = new Map<Context, string>()
   const presetSelect = vi.fn((agent: Agent, preset: string) => {
@@ -133,8 +131,8 @@ export function harness({ homePath = true }: { homePath?: boolean } = {}): Harne
     },
   })
   root.provide('tools', {
-    register: (definition: ToolDefinition, options?: ToolRegistrationOptions) => {
-      tools.push({ definition, options })
+    include: (source: ToolSource) => {
+      tools.push(source)
       return () => undefined
     },
   })
@@ -210,10 +208,16 @@ export function onlyAdapter(h: Harness): LlmAdapter {
   return entry.adapter
 }
 
-export function onlyTool(h: Harness): Registration {
-  const [entry] = h.tools
-  if (entry === undefined) throw new Error('no tool registered')
-  return entry
+export function onlyToolSource(h: Harness): ToolSource {
+  const [source] = h.tools
+  if (source === undefined) throw new Error('no tools included')
+  return source
+}
+
+export function onlyTool(h: Harness): ToolDefinition {
+  const [definition] = onlyToolSource(h).getAll()
+  if (definition === undefined) throw new Error('no tool offered')
+  return definition
 }
 
 /** This SDK types `purpose` as always undefined; newer hosts do send it. */

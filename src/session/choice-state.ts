@@ -5,7 +5,8 @@
  * @module dsh-anycli/session/choice-state
  */
 
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import { cliError } from '../cli-error.ts'
+import type { CliFailureCode } from '../cli-error.ts'
 import { abortable } from '../abortable.ts'
 import type { CliChoiceList, CliModelOption } from '../model-options.ts'
 import type { ConfigOptions, ModelTarget } from './model-state.ts'
@@ -34,8 +35,8 @@ export interface ChoiceKind {
    * @returns the setting as it stands after the report.
    */
   read(options: ConfigOptions, known: CliChoiceList | undefined): CliChoiceList | undefined
-  /** Code of the {@link LlmError} a failed change throws. */
-  readonly code: string
+  /** Code of the error a failed change throws. */
+  readonly code: CliFailureCode
   readonly words: ChoiceWords
 }
 
@@ -56,8 +57,8 @@ export interface ChoiceRefusal {
  * @throws when no list is known yet, or the list does not contain that value.
  */
 export function assertOffered(kind: ChoiceKind, list: CliChoiceList | undefined, value: string): void {
-  if (list === undefined) throw new LlmError(kind.words.unread, kind.code)
-  if (!list.options.some((option) => option.value === value)) throw new LlmError(kind.words.unknown(value), kind.code)
+  if (list === undefined) throw cliError(kind.words.unread, kind.code)
+  if (!list.options.some((option) => option.value === value)) throw cliError(kind.words.unknown(value), kind.code)
 }
 
 /** One setting of one CLI session. */
@@ -161,7 +162,7 @@ export class ChoiceState {
     // A pick made before the CLI started was checked against the catalog, not this process.
     if (!list.options.some((option) => option.value === wanted)) {
       this.wanted = undefined
-      throw new LlmError(`${kind.words.refused(where.label, wanted)}：${kind.words.notOffered}`, kind.code)
+      throw cliError(`${kind.words.refused(where.label, wanted)}：${kind.words.notOffered}`, kind.code)
     }
     try {
       const options = await abortable(
@@ -176,7 +177,7 @@ export class ChoiceState {
     } catch (error: unknown) {
       if (signal?.aborted === true) throw error
       this.wanted = undefined
-      throw new LlmError(`${kind.words.refused(where.label, wanted)}：${errorMessage(error)}`, kind.code, {
+      throw cliError(`${kind.words.refused(where.label, wanted)}：${errorMessage(error)}`, kind.code, {
         cause: error,
       })
     }

@@ -5,8 +5,9 @@
  * @module dsh-anycli/session/cli-startup
  */
 
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import type { LlmError } from '@deepseek-ai/dsh-llm'
 import type { RequestMessage } from '@deepseek-ai/dsh-llm'
+import { cliError } from '../cli-error.ts'
 import { readNativeSession } from '../request-input.ts'
 import type { AcpTransport, TransportHandlers } from '../transport.ts'
 import { openSession, withinStartTimeout } from './connect.ts'
@@ -98,7 +99,7 @@ export class CliStartup {
     const reason = errorMessage(error)
     const startFailure =
       stopped ??
-      new LlmError(`无法启动 ${options.label}：${reason}。${startHint(reason)}`, 'CLI_START_FAILED', { cause: error })
+      cliError(`无法启动 ${options.label}：${reason}。${startHint(reason)}`, 'CLI_START_FAILED', { cause: error })
     fail(startFailure)
     this.transport?.dispose(true).catch((disposeError: unknown) => options.onError?.(disposeError))
     return startFailure

@@ -28,6 +28,7 @@ import {
   load,
   onlyAdapter,
   onlyTool,
+  onlyToolSource,
   openTurn,
   request,
   sid,
@@ -142,11 +143,11 @@ describe('CliBridge wiring', () => {
     root.provide('subprocess', { spawn: vi.fn() })
     const fiber = root.plugin(CliBridge, BASE)
     expect(root.get('cliBridge')).toBeUndefined()
-    const register = vi.fn(() => () => undefined)
-    root.provide('tools', { register })
+    const include = vi.fn(() => () => undefined)
+    root.provide('tools', { include })
     await fiber
     expect(root.get('cliBridge')).toBeInstanceOf(CliBridge)
-    expect(register).toHaveBeenCalledTimes(1)
+    expect(include).toHaveBeenCalledTimes(1)
     await fiber.dispose()
   })
 
@@ -167,22 +168,26 @@ describe('CliBridge wiring', () => {
     const h = harness()
     await start(h, { agents: [] })
     expect(h.adapters).toEqual([])
-    expect(onlyTool(h).definition.name).toBe(CLI_TOOL_NAME)
+    expect(onlyTool(h).name).toBe(CLI_TOOL_NAME)
   })
 
-  it('admits the mirror tool only for steps on a CLI route', async () => {
+  it('offers the mirror tool only to sessions that run on a CLI, following model switches', async () => {
     const h = harness()
     await start(h)
-    const { definition, options } = onlyTool(h)
-    expect(definition.name).toBe(CLI_TOOL_NAME)
-    const when = options?.when
-    if (when === undefined) throw new Error('the tool must be conditional')
-    const { agent } = addAgent(h)
-    const step = (provider: string) =>
-      when({ agent, modelSelection: { provider, model: DEFAULT_MODEL_ID }, signal: new AbortController().signal })
-    expect(step('cli-fake')).toBe(true)
-    expect(step('cli-other')).toBe(false)
-    expect(step('deepseek')).toBe(false)
+    const { agent, select } = addAgent(h)
+    const offered = (scope: object) =>
+      onlyToolSource(h)
+        .getAll(scope)
+        .map((tool) => tool.name)
+    expect(offered(agent)).toEqual([])
+    select({ provider: 'cli-fake', model: DEFAULT_MODEL_ID })
+    expect(offered(agent)).toEqual([CLI_TOOL_NAME])
+    select({ provider: 'deepseek', model: 'deepseek-flash' })
+    expect(offered(agent)).toEqual([])
+    select({ provider: 'cli-other', model: DEFAULT_MODEL_ID })
+    expect(offered(agent)).toEqual([])
+    // DSH also asks for scopes that are no session, such as a preset.
+    expect(offered({})).toEqual([])
   })
 
   it('refuses the mirror tool for a session without a CLI', async () => {
@@ -194,7 +199,7 @@ describe('CliBridge wiring', () => {
       callId: fake<ToolRunContext['callId']>('cli-1'),
       signal: AbortSignal.timeout(5_000),
     })
-    await expect(onlyTool(h).definition.execute({ title: 't', kind: 'edit' }, exec)).rejects.toThrow(CLI_TOOL_NAME)
+    await expect(onlyTool(h).execute({ title: 't', kind: 'edit' }, exec)).rejects.toThrow(CLI_TOOL_NAME)
   })
 })
 
@@ -410,7 +415,7 @@ describe('CliBridge sessions', () => {
     expect(call.name).toBe(CLI_TOOL_NAME)
     const signal = AbortSignal.timeout(10_000)
     const exec = fake<ToolRunContext>({ agent, callId: fake<ToolRunContext['callId']>(call.id), signal })
-    const result = await onlyTool(h).definition.execute(call.args, exec)
+    const result = await onlyTool(h).execute(call.args, exec)
     expect(result).toEqual({
       text: 'Created out.txt',
       diffs: [{ path: join(cwd, 'out.txt'), oldText: null, newText: 'hi\n' }],
@@ -455,7 +460,7 @@ describe('CliBridge sessions', () => {
       callId: fake<ToolRunContext['callId']>(call.id),
       signal: AbortSignal.timeout(10_000),
     })
-    const result = (await onlyTool(h).definition.execute(call.args, exec)) as { text: string }
+    const result = (await onlyTool(h).execute(call.args, exec)) as { text: string }
     expect(result.text).toContain('Created')
     expect(order).toEqual(['overrideOf:never', 'request:ask', 'overrideOf:ask'])
     expect(vi.mocked(session.append).mock.calls).toEqual([
@@ -478,7 +483,7 @@ describe('CliBridge sessions', () => {
       signal: AbortSignal.timeout(10_000),
     })
     // Nobody could answer, so the CLI is told no and reports the call as failed.
-    await expect(onlyTool(h).definition.execute(call.args, exec)).rejects.toThrow('rejected by user')
+    await expect(onlyTool(h).execute(call.args, exec)).rejects.toThrow('rejected by user')
     expect(existsSync(join(cwd, 'out.txt'))).toBe(false)
   })
 

@@ -103,7 +103,8 @@ await scenario('worktree: right-click brings the harness menu, and the group fol
   await worktreeRow('pr-1').click({ button: 'right' })
   await page.getByRole('menuitem', { name: '新建 Worktree…' }).waitFor({ timeout: 5_000 })
   const items = await page.getByRole('menuitem').allInnerTexts()
-  if (!items.some((text) => text.includes('重命名'))) throw new Error(`menu has ${items.join(', ')}`)
+  // DSH 0.4.0 turned 重命名 into 编辑工作区….
+  if (!items.some((text) => /重命名|编辑工作区/.test(text))) throw new Error(`menu has ${items.join(', ')}`)
   await shot('worktree-menu')
   await page.keyboard.press('Escape')
   await sleep(300)

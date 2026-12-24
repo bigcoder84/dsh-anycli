@@ -6,7 +6,7 @@
  * @module dsh-anycli/cli-switches
  */
 
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import { cliError } from './cli-error.ts'
 import { cliRoute } from './constants.ts'
 
 /** Bumped when the layout changes; a file of another version is ignored, not misread. */
@@ -95,7 +95,7 @@ export class CliSwitches {
    * @throws when the route is not a configured CLI, or the choice could not be saved.
    */
   async set(provider: string, enabled: boolean): Promise<boolean> {
-    if (!this.providers.includes(provider)) throw new LlmError(`未知的 CLI：${provider}`, FAILED)
+    if (!this.providers.includes(provider)) throw cliError(`未知的 CLI：${provider}`, FAILED)
     if (this.disabled.has(provider) !== enabled) return false
     const next = enabled
       ? [...this.disabled].filter((candidate) => candidate !== provider)

@@ -6,9 +6,10 @@
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
+import { cliError } from './cli-error.ts'
+import type { CliFailureCode } from './cli-error.ts'
 import type { CliSession, PermissionAsk } from './cli-session.ts'
 import { CLI_TOOL_NAME, cliRoute, DEFAULT_MODEL_ID } from './constants.ts'
 import { probedSpeed } from './model-options.ts'
@@ -124,7 +125,7 @@ interface SettingState {
   readonly pending?: string
 }
 
-const ERROR_CODES: Readonly<Record<Setting, string>> = { mode: 'CLI_MODE_FAILED', speed: 'CLI_SPEED_FAILED' }
+const ERROR_CODES: Readonly<Record<Setting, CliFailureCode>> = { mode: 'CLI_MODE_FAILED', speed: 'CLI_SPEED_FAILED' }
 
 const NO_MESSAGES: ReadonlySet<string> = new Set()
 
@@ -428,14 +429,14 @@ export class CliSessionRegistry {
    */
   resolveSession(provider: string, sessionId: string): CliSession {
     const config = this.agentsByProvider.get(provider)
-    if (config === undefined) throw new LlmError(`未知的 CLI 路由：${provider}`, 'CLI_START_FAILED')
+    if (config === undefined) throw cliError(`未知的 CLI 路由：${provider}`, 'CLI_START_FAILED')
     const agent = this.deps.getAgent(sessionId)
-    if (agent === undefined) throw new LlmError(`找不到会话 ${sessionId}。`, 'CLI_START_FAILED')
+    if (agent === undefined) throw cliError(`找不到会话 ${sessionId}。`, 'CLI_START_FAILED')
     const current = this.sessions.get(sessionId)
     if (current?.provider === provider && !current.session.replaceable) return current.session
     this.stopSession(sessionId)
     const { cwd } = agent.session.header
-    if (cwd === undefined) throw new LlmError(`${config.name} 需要工作目录，但这个会话没有。`, 'CLI_START_FAILED')
+    if (cwd === undefined) throw cliError(`${config.name} 需要工作目录，但这个会话没有。`, 'CLI_START_FAILED')
     const session = this.deps.createSession(config, sessionId, cwd, {
       sentMessageIds: current?.session.sentMessageIds ?? NO_MESSAGES,
       after: this.stopping.get(sessionId) ?? Promise.resolve(),
@@ -522,7 +523,7 @@ export class CliSessionRegistry {
     provider: string,
     value: string,
   ): Promise<CliChoiceList | undefined> {
-    if (!this.agentsByProvider.has(provider)) throw new LlmError(`未知的 CLI 路由：${provider}`, ERROR_CODES[setting])
+    if (!this.agentsByProvider.has(provider)) throw cliError(`未知的 CLI 路由：${provider}`, ERROR_CODES[setting])
     this.picks = { ...this.picks, [setting]: new Map([...this.picks[setting], [sessionId, { provider, value }]]) }
     const live = this.sessions.get(sessionId)
     if (live?.provider !== provider) return undefined

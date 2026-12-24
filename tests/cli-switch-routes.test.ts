@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import { cliError } from '../src/cli-error.ts'
 import { cliSwitchHandler } from '../src/cli-switch-routes.ts'
 import type { CliSwitchList, CliSwitchRoutes } from '../src/cli-switch-routes.ts'
 import { connectionFor, connectionOn023, peerAs } from './fixtures/route-connection.ts'
@@ -106,7 +106,7 @@ describe('CLI switch route', () => {
   })
 
   it('passes a refusal the user can act on', async () => {
-    const refusal = new LlmError('未知的 CLI：cli-nope', 'CLI_SWITCH_FAILED')
+    const refusal = cliError('未知的 CLI：cli-nope', 'CLI_SWITCH_FAILED')
     const result = await post(
       { provider: 'cli-nope', enabled: false },
       { routes: { set: () => Promise.reject(refusal) } },

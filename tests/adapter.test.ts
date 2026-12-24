@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { cliError } from '../src/cli-error.ts'
 import { CliBridgeAdapter, DEFAULT_MODEL_ID } from '../src/adapter.ts'
 import type { CliSession } from '../src/cli-session.ts'
 
@@ -110,7 +111,7 @@ describe('CliBridgeAdapter.stream', () => {
   // Checked before the session is resolved, so a CLI that cannot run here is never started.
   it('refuses before starting the CLI when the session’s preset cannot run it', async () => {
     const { adapter, resolveSession } = setup(() => {
-      throw new LlmError('no', 'CLI_WRONG_PRESET')
+      throw cliError('no', 'CLI_WRONG_PRESET')
     })
     await expect(collect(adapter.stream(request()))).rejects.toMatchObject({ code: 'CLI_WRONG_PRESET' })
     expect(resolveSession).not.toHaveBeenCalled()

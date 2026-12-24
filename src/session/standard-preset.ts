@@ -1,3 +1,4 @@
+import { cliError } from '../cli-error.ts'
 /**
  * Keeps a session that runs on a CLI on DSH's standard agent preset. A preset (standard, PTC,
  * creator, minimal or a custom one) sets the tools and the way DSH's own agent works; a CLI
@@ -9,7 +10,6 @@
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { LlmError } from '@deepseek-ai/dsh-llm'
 
 const STANDARD_PRESET = 'standard'
 const PTC_PRESET = 'ptc'
@@ -50,8 +50,5 @@ export async function keepStandardPreset(deps: PresetDeps, agent: Agent): Promis
  */
 export function checkCliPreset(preset: string | undefined, name: string): void {
   if (preset !== PTC_PRESET) return
-  throw new LlmError(
-    `${name} 只能在标准模式下运行，这个会话是 PTC 模式。请新建会话后再选 ${name}。`,
-    'CLI_WRONG_PRESET',
-  )
+  throw cliError(`${name} 只能在标准模式下运行，这个会话是 PTC 模式。请新建会话后再选 ${name}。`, 'CLI_WRONG_PRESET')
 }

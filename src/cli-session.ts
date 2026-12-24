@@ -9,8 +9,9 @@
 
 import { randomUUID } from 'node:crypto'
 import type { ContentBlock as AcpContentBlock } from '@agentclientprotocol/sdk'
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import type { LlmError } from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
+import { cliError } from './cli-error.ts'
 import { abortable } from './abortable.ts'
 import { changesBetweenTurns } from './always-approve.ts'
 import { AsyncQueue } from './async-queue.ts'
@@ -345,7 +346,7 @@ export class CliSession {
    */
   async dispose(force = false, reason?: string): Promise<void> {
     this.disposeRequested = true
-    this.failure ??= new LlmError(
+    this.failure ??= cliError(
       reason === undefined ? `${this.label} 会话已关闭。` : `${this.label} 已停止：${reason}`,
       'CLI_START_FAILED',
     )
@@ -360,7 +361,7 @@ export class CliSession {
     if (this.turns.cancelling) {
       await abortable(this.turns.untilEnded(), signal)
       if (this.failure !== undefined) {
-        throw new LlmError(`${this.label} 没有响应取消，已被结束。这条消息没有发送，请重新发送。`, 'CLI_PROMPT_FAILED')
+        throw cliError(`${this.label} 没有响应取消，已被结束。这条消息没有发送，请重新发送。`, 'CLI_PROMPT_FAILED')
       }
     }
     // The CLI can exit during either wait above, and a prompt queued on a dead
@@ -459,7 +460,7 @@ export class CliSession {
   }
 
   private handleClosed(error: Error): void {
-    this.failure ??= new LlmError(`${this.label} 已退出：${error.message}`, 'CLI_PROMPT_FAILED', { cause: error })
+    this.failure ??= cliError(`${this.label} 已退出：${error.message}`, 'CLI_PROMPT_FAILED', { cause: error })
     this.settleFailure(this.failure)
   }
 

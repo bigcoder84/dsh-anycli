@@ -30,6 +30,7 @@ import { readDefaultModel } from './default-fallback.ts'
 import { wakeHost } from './host-wake.ts'
 import { CliSession } from './cli-session.ts'
 import { createCliTool } from './cli-tool.ts'
+import { cliToolSource } from './cli-tool-source.ts'
 import { followCompactCommand } from './compact-command.ts'
 import { cliRoute } from './constants.ts'
 import { ModelCacheFile } from './model-cache.ts'
@@ -257,11 +258,15 @@ export default class CliBridge extends Service {
   private registerRoutes(): void {
     const { ctx, registry } = this
     this.switches.publish()
-    // Admitted only for steps a CLI runs, so no other model ever sees this tool, and a
+    // Offered only for steps a CLI runs, so no other model ever sees this tool, and a
     // CLI works from any mode without its calls needing a preset of their own.
-    ctx.tools.register(createCliTool({ waitForTool: (exec) => registry.waitForTool(exec) }), {
-      when: ({ modelSelection }) => registry.isCliRoute(modelSelection.provider),
-    })
+    const tool = createCliTool({ waitForTool: (exec) => registry.waitForTool(exec) })
+    ctx.tools.include(
+      cliToolSource(tool, (scope) => {
+        const agent = ctx.agents.list().find((candidate) => candidate === scope)
+        return agent !== undefined && this.runsOnCli(agent)
+      }),
+    )
   }
 
   private createAdapter(): CliBridgeAdapter {
@@ -294,8 +299,12 @@ export default class CliBridge extends Service {
 
   /** A CLI session runs on the standard preset; see standard-preset.ts. */
   private keepCliOnStandard(agent: Agent): void {
+    if (this.runsOnCli(agent)) void keepStandardPreset(this.presetDeps(), agent)
+  }
+
+  private runsOnCli(agent: Agent): boolean {
     const provider = agent.model.current()?.provider
-    if (provider !== undefined && this.registry.isCliRoute(provider)) void keepStandardPreset(this.presetDeps(), agent)
+    return provider !== undefined && this.registry.isCliRoute(provider)
   }
 
   private presetDeps(): PresetDeps {

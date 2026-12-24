@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import { cliError } from '../src/cli-error.ts'
 import { modeHandler } from '../src/mode-routes.ts'
 import type { ModeRoutes } from '../src/mode-routes.ts'
 import type { CliModeList, CliSpeedList } from '../src/model-options.ts'
@@ -162,7 +162,7 @@ describe('mode route', () => {
 
   it('passes a refusal the user can act on', async () => {
     const warn = vi.fn()
-    const refusal = new LlmError('这个 CLI 没有报告模式 plan。', 'CLI_MODE_FAILED')
+    const refusal = cliError('这个 CLI 没有报告模式 plan。', 'CLI_MODE_FAILED')
     const result = await post(
       { sessionId: 'dsh-1', provider: 'cli-x', mode: 'plan' },
       { routes: { switchMode: () => Promise.reject(refusal) }, warn },

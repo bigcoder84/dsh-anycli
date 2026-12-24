@@ -1,6 +1,7 @@
 import type { StopReason } from '@agentclientprotocol/sdk'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it } from 'vitest'
+import { cliError } from '../../src/cli-error.ts'
 import { errorMessage, toolCallStep, turnDiagnostics, turnEndStep, turnFailure } from '../../src/session/outcomes.ts'
 import { nativeReplayState } from '../../src/request-input.ts'
 import { appendDelta, EMPTY_BLOCKS } from '../../src/stream-blocks.ts'
@@ -233,7 +234,7 @@ describe('toolCallStep', () => {
 
 describe('turnFailure', () => {
   it('passes an LlmError through unchanged', () => {
-    const error = new LlmError('already readable', 'CLI_START_FAILED')
+    const error = cliError('already readable', 'CLI_START_FAILED')
     expect(turnFailure(error, LABEL)).toBe(error)
   })
 
