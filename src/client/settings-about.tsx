@@ -1,14 +1,13 @@
 /**
  * The pills beside the settings page's title: the plugin's version and a link to this plugin's
  * repository.
- * When a newer release is out, the version pill turns into a link to that release's notes.
+ * When DSH's 插件 page offers a newer version, the version pill turns into a link to its notes.
  * @module dsh-anycli/client/settings-about
  */
 
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
-import { createUpdateChecker } from './update-check.ts'
-import type { LatestRelease } from './update-check.ts'
+import type { AvailableUpdate, PluginStatus, ReadPluginStatus } from './update-check.ts'
 
 /** Replaced with package.json's version by scripts/build-client.mjs; undefined when run from source. */
 declare const __DSH_ANYCLI_VERSION__: string | undefined
@@ -19,7 +18,7 @@ export const PLUGIN_VERSION: string = typeof __DSH_ANYCLI_VERSION__ === 'string'
 const REPO_URL = 'https://github.com/bigcoder84/dsh-anycli'
 const VERSION_LABEL = '版本'
 // A release reads as v0.3.0, like the harness's own 新版本 chip; the source run keeps its word.
-const VERSION_VALUE = /^\d/.test(PLUGIN_VERSION) ? `v${PLUGIN_VERSION}` : PLUGIN_VERSION
+const versionValue = (version: string): string => (/^\d/.test(version) ? `v${version}` : version)
 const UPDATE_ARROW = '↑'
 const updateLabel = (version: string): string => `有新版本 v${version}，查看更新说明`
 const ABOUT_CLASS = 'dsh-anycli-about'
@@ -38,28 +37,29 @@ a.${ABOUT_CLASS}-pill:hover { color: var(--dsw-alias-label-primary); border-colo
 a.${ABOUT_CLASS}-update:hover { border-color: var(--dsw-alias-state-warning-primary, #e5a03a); }
 `
 
-// One check per page load; window.fetch needs its receiver, so it is wrapped rather than passed bare.
-const defaultCheckUpdate = createUpdateChecker((input, init) => window.fetch(input, init), PLUGIN_VERSION)
+const UNKNOWN: PluginStatus = {}
+const readNothing: ReadPluginStatus = () => Promise.resolve(UNKNOWN)
 
-function useLatestRelease(checkUpdate: () => Promise<LatestRelease | undefined>): LatestRelease | undefined {
-  const [latest, setLatest] = useState<LatestRelease | undefined>(undefined)
+function usePluginStatus(readStatus: ReadPluginStatus): PluginStatus {
+  const [status, setStatus] = useState(UNKNOWN)
   useEffect(() => {
     let live = true
-    void checkUpdate().then((release) => {
-      if (live) setLatest(release)
+    void readStatus().then((next) => {
+      if (live) setStatus(next)
     })
     return () => {
       live = false
     }
-  }, [checkUpdate])
-  return latest
+  }, [readStatus])
+  return status
 }
 
-function VersionPill({ latest }: { readonly latest: LatestRelease | undefined }): ReactElement {
+function VersionPill(props: { readonly version: string; readonly latest: AvailableUpdate | undefined }): ReactElement {
+  const { version, latest } = props
   const current = (
     <>
       {VERSION_LABEL}
-      <span className={`${ABOUT_CLASS}-value`}>{VERSION_VALUE}</span>
+      <span className={`${ABOUT_CLASS}-value`}>{versionValue(version)}</span>
     </>
   )
   if (!latest) return <span className={`${ABOUT_CLASS}-pill`}>{current}</span>
@@ -81,18 +81,19 @@ function VersionPill({ latest }: { readonly latest: LatestRelease | undefined })
 }
 
 /**
- * @param props.checkUpdate - resolves to a newer release, if any; GitHub's latest release by default.
+ * @param props.readStatus - reads the installed version and the one on offer; without it, or until
+ *   it answers, the pill shows the version this code was built as.
  * @returns the version and repository pills.
  */
 export function SettingsAbout({
-  checkUpdate = defaultCheckUpdate,
+  readStatus = readNothing,
 }: {
-  readonly checkUpdate?: () => Promise<LatestRelease | undefined>
+  readonly readStatus?: ReadPluginStatus | undefined
 }): ReactElement {
-  const latest = useLatestRelease(checkUpdate)
+  const { installed = PLUGIN_VERSION, update } = usePluginStatus(readStatus)
   return (
     <div className={ABOUT_CLASS}>
-      <VersionPill latest={latest} />
+      <VersionPill version={installed} latest={update} />
       <a className={`${ABOUT_CLASS}-pill`} href={REPO_URL} target="_blank" rel="noreferrer">
         GitHub
       </a>

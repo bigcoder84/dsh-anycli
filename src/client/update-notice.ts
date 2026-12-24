@@ -1,21 +1,19 @@
 /**
- * The model picker's update notice: whether a newer release of this plugin is out. It asks the
- * same GitHub release check as the settings page's version pill (update-check.ts); the release
- * workflow publishes to npm and creates the release together, so the version it names is the
- * one DSH's 插件 panel offers. Checks on start, then every two hours plus a random offset, which
- * keeps well inside GitHub's unauthenticated limit. What the user passed over is kept in the
- * browser, per version.
+ * The model picker's update notice: whether DSH's 插件 page offers a newer version of this plugin.
+ * It reads the same status as the settings page's version pill (update-check.ts). Checks on start,
+ * then every two hours plus a random offset, since each check has the host ask the user's npm
+ * registry. What the user passed over is kept in the browser, per version.
  * @module dsh-anycli/client/update-notice
  */
 
 import type { Store } from './store.ts'
-import type { LatestRelease } from './update-check.ts'
+import type { ReadPluginStatus } from './update-check.ts'
 
 /** How often the notice asks. */
 export const NOTICE_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000
 /**
  * Up to this much is added to each wait, drawn again every time, so windows started together do
- * not keep asking GitHub at the same moment.
+ * not keep asking the registry at the same moment.
  */
 export const NOTICE_CHECK_JITTER_MS = 15 * 60 * 1000
 export const UPDATE_NOTICE_STORAGE_KEY = 'dsh-anycli.update-notice'
@@ -36,9 +34,6 @@ export interface UpdateNoticeStorage {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
 }
-
-/** Resolves to a release newer than the running one, or undefined when there is none or the check failed. */
-export type ReleaseCheck = () => Promise<LatestRelease | undefined>
 
 const HIDDEN: UpdateNoticeView = { phase: 'hidden' }
 
@@ -77,8 +72,7 @@ class Notice implements UpdateNotice {
   private listeners: ReadonlySet<() => void> = new Set()
 
   constructor(
-    private readonly latest: ReleaseCheck,
-    private readonly current: string,
+    private readonly read: ReadPluginStatus,
     private readonly storage: UpdateNoticeStorage,
     private readonly random: () => number,
   ) {
@@ -112,12 +106,11 @@ class Notice implements UpdateNotice {
   }
 
   async check(): Promise<void> {
-    const release = await this.latest()
-    const latest = release?.version
+    const { installed, update } = await this.read()
     this.set(
-      latest === undefined || latest === this.dismissed
+      installed === undefined || update === undefined || update.version === this.dismissed
         ? HIDDEN
-        : { phase: 'available', current: this.current, latest },
+        : { phase: 'available', current: installed, latest: update.version },
     )
   }
 
@@ -138,17 +131,15 @@ class Notice implements UpdateNotice {
 
 /**
  * Create the notice.
- * @param latest - finds a release newer than the running one.
- * @param current - the running version, shown beside the newer one.
+ * @param read - reads the installed version and the one on offer.
  * @param storage - where the passed-over version is kept.
  * @param random - draws each wait's offset, in [0, 1).
  * @returns the notice.
  */
 export function createUpdateNotice(
-  latest: ReleaseCheck,
-  current: string,
+  read: ReadPluginStatus,
   storage: UpdateNoticeStorage,
   random: () => number = Math.random,
 ): UpdateNotice {
-  return new Notice(latest, current, storage, random)
+  return new Notice(read, storage, random)
 }

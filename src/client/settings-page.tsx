@@ -26,6 +26,7 @@ import type { SettingsTab } from './settings-tabs.tsx'
 import { UsageSettingsSection } from './usage/index.ts'
 import type { UsageStore } from './usage/index.ts'
 import type { SuggestionSwitch } from './suggestion/index.ts'
+import type { ReadPluginStatus } from './update-check.ts'
 
 export const SETTINGS_TITLE = 'AnyCLI 设置'
 const CLI_TAB_LABEL = 'CLI 列表'
@@ -72,6 +73,7 @@ function optionalTab<T>(
  * @param props.commitSettings - the AI commit message settings; absent hides their tab.
  * @param props.usage - the quota rings' state, which holds their settings; absent hides their tab.
  * @param props.suggestions - the ghost text's switch, listed with the interface switches; absent leaves it out.
+ * @param props.readPluginStatus - reads the installed version and the one on offer, for the version pill.
  * @returns the settings page.
  */
 export function SettingsPage({
@@ -82,6 +84,7 @@ export function SettingsPage({
   commitSettings,
   usage,
   suggestions,
+  readPluginStatus,
 }: {
   readonly settings: FeatureSettings
   readonly cliPrefs: CliPrefs
@@ -90,6 +93,7 @@ export function SettingsPage({
   readonly commitSettings?: CommitSettingsApi | undefined
   readonly usage?: UsageStore | undefined
   readonly suggestions?: SuggestionSwitch | undefined
+  readonly readPluginStatus?: ReadPluginStatus | undefined
 }): ReactElement {
   const tabs: readonly SettingsTab[] = [
     {
@@ -110,7 +114,7 @@ export function SettingsPage({
     <div className={PAGE_CLASS}>
       <div className={`${PAGE_CLASS}-header`}>
         <h1>{SETTINGS_TITLE}</h1>
-        <SettingsAbout />
+        <SettingsAbout readStatus={readPluginStatus} />
       </div>
       <SettingsTabs tabs={tabs} label={SETTINGS_TITLE} />
     </div>

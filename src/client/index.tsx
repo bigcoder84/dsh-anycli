@@ -26,8 +26,8 @@ import { createCliSwitches } from './cli-switches.ts'
 import { createCommitSettingsApi } from './commit-settings-api.ts'
 import { registerPluginPage } from './plugin-page.ts'
 import type { OpenPluginPage, PluginPageContext } from './plugin-page.ts'
-import { PLUGIN_VERSION } from './settings-about.tsx'
-import { checkForUpdate } from './update-check.ts'
+import { createPluginUpdates, followPluginManager } from './update-check.ts'
+import type { PluginManagerContext } from './update-check.ts'
 import { createUpdateNotice } from './update-notice.ts'
 import type { UpdateNotice, UpdateNoticeStorage } from './update-notice.ts'
 import { UPDATE_STRIP_STYLES } from './picker/update-strip.tsx'
@@ -97,7 +97,8 @@ interface ClientContext {
     ChangesContext['inject'] &
     WorktreeContext['inject'] &
     PickerContext['inject'] &
-    PluginPageContext['inject']
+    PluginPageContext['inject'] &
+    PluginManagerContext['inject']
   slots: {
     inject(name: string, add: () => unknown): void
     register(
@@ -296,13 +297,16 @@ function registerSessionMarks(ctx: ClientContext): void {
 export function apply(ctx: ClientContext): void {
   ctx.effect(installStyles, 'anycli: styles')
   const cliPrefs = createCliPrefs(BROWSER_STORAGE)
-  const updateNotice = createUpdateNotice(
-    // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
-    () => checkForUpdate((input, init) => window.fetch(input, init), PLUGIN_VERSION),
-    PLUGIN_VERSION,
-    BROWSER_STORAGE,
-  )
-  ctx.effect(() => updateNotice.start(), 'anycli: update notice')
+  const updates = createPluginUpdates()
+  const updateNotice = createUpdateNotice(updates.read, BROWSER_STORAGE)
+  followPluginManager(ctx, (manager) => {
+    const detach = updates.attach(manager)
+    const stop = updateNotice.start()
+    return () => {
+      stop()
+      detach()
+    }
+  })
   registerComposerSlots(ctx, cliPrefs, updateNotice, registerPluginPage(ctx))
   registerContextMeter(ctx)
   // `window.fetch` needs its receiver, so it is wrapped rather than passed bare.
@@ -334,6 +338,7 @@ export function apply(ctx: ClientContext): void {
     commitSettings: createCommitSettingsApi((input, init) => window.fetch(input, init)),
     usage,
     suggestions: suggestionSwitch,
+    readPluginStatus: updates.read,
   })
   registerSwitchableFeatures(ctx, settings)
   registerAddToChat(ctx)

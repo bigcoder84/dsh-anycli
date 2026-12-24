@@ -7,7 +7,7 @@
  * @module dsh-anycli/client/picker/update-strip
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { OpenPluginPage } from '../plugin-page.ts'
 import { useStore } from '../store.ts'
@@ -84,6 +84,11 @@ export function UpdateStrip({
 }): ReactElement | null {
   const view = useStore(notice)
   const [lost, setLost] = useState(false)
+  // The last check may be two hours old and the plugin updated since, so an offer is confirmed
+  // each time the picker opens on it.
+  useEffect(() => {
+    if (notice.getSnapshot().phase === 'available') void notice.check()
+  }, [notice])
   if (view.phase === 'hidden') return null
   const go = (): void => {
     if (openPluginPage()) close()

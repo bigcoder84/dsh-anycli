@@ -13,10 +13,13 @@ import { openPicker, renderPicker, trigger } from '../fixtures/picker-harness.ts
 
 afterEach(cleanup)
 
-const RELEASE = { version: '1.0.1', url: 'https://github.com/bigcoder84/dsh-anycli/releases/tag/v1.0.1' }
+const STATUS = {
+  installed: '1.0.0',
+  update: { version: '1.0.1', url: 'https://github.com/bigcoder84/dsh-anycli/releases/tag/v1.0.1' },
+}
 
 async function checkedNotice(): Promise<UpdateNotice> {
-  const notice = createUpdateNotice(async () => RELEASE, '1.0.0', { getItem: () => null, setItem: () => undefined })
+  const notice = createUpdateNotice(async () => STATUS, { getItem: () => null, setItem: () => undefined })
   await notice.check()
   return notice
 }

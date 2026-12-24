@@ -1,93 +1,141 @@
 /**
- * Whether a newer release of this plugin is out: asks GitHub for the repository's latest release
- * and compares its tag with the running version.
+ * Whether DSH's 插件 page offers a newer version of this plugin. The page asks the host's plugin
+ * manager, so this asks the same one and picks by the same rule; asking anyone else (GitHub, npm
+ * itself) announces versions the page cannot install, because the user's registry may be a mirror
+ * that lags behind. A copy installed from a local directory has nothing to update from and is
+ * never checked.
  * @module dsh-anycli/client/update-check
  */
 
-/** `window.fetch`, or a stand-in in tests. */
-export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+import { PACKAGE_NAME } from './plugin-page.ts'
 
-/** A published release newer than the running one. */
-export interface LatestRelease {
-  /** Its version without the leading `v`, e.g. `1.0.2`. */
+/** The installed copy as the plugin manager lists it, narrowed to what is read here. */
+export interface InstalledBundle {
+  readonly name: string
+  readonly version?: string
+  /** How the 插件 page updates it; absent when it cannot, as for a local directory. */
+  readonly update?: 'registry' | 'git'
+}
+
+/** One version newer than the installed one, as the user's registry lists it. */
+export interface ListedVersion {
   readonly version: string
-  /** Its release page, which carries the generated notes. */
+  readonly prerelease: boolean
+  /** Whether it declares a DSH bundle; one that does not cannot replace this plugin. */
+  readonly bundle: boolean
+  readonly deprecated?: string
+  /** Present when it does not accept the running DSH version. */
+  readonly incompatible?: unknown
+}
+
+/** Newer versions, newest first, or a refusal when no registry gave a usable answer. */
+type VersionList =
+  { readonly status: 'listed'; readonly versions: readonly ListedVersion[] } | { readonly status: 'refused' }
+
+type RemoteAnswer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
+
+/** The host's plugin manager, narrowed to the two reads made here. */
+export interface PluginManager {
+  listBundles(options: { readonly names: readonly string[] }): Promise<RemoteAnswer<readonly InstalledBundle[]>>
+  listVersions(name: string, options: Readonly<Record<string, never>>): Promise<RemoteAnswer<VersionList>>
+}
+
+/** A version the 插件 page offers to install over the current one. */
+export interface AvailableUpdate {
+  /** Without a leading `v`, e.g. `1.0.6`. */
+  readonly version: string
+  /** Its release page, which carries the notes. */
   readonly url: string
 }
 
-// The release workflow creates a GitHub Release for every v* tag, so its latest one is the newest
-// published version; GitHub serves the API with CORS open, which the renderer needs.
-export const LATEST_RELEASE_API = 'https://api.github.com/repos/bigcoder84/dsh-anycli/releases/latest'
-const RELEASE_PAGE_PREFIX = 'https://github.com/bigcoder84/dsh-anycli/releases/'
-const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/
-// A check that hangs must not keep the settings page waiting for a chip that never comes.
-const CHECK_TIMEOUT_MS = 8000
+/** What the plugin manager says about this plugin; empty when it could not be asked. */
+export interface PluginStatus {
+  /** The version the 插件 page shows. */
+  readonly installed?: string
+  readonly update?: AvailableUpdate
+}
 
-function parseVersion(value: string): readonly number[] | undefined {
-  const match = SEMVER.exec(value.trim())
-  return match ? match.slice(1).map(Number) : undefined
+export type ReadPluginStatus = () => Promise<PluginStatus>
+
+// The release workflow publishes to npm and creates this page from the same tag.
+const RELEASE_PAGE_PREFIX = 'https://github.com/bigcoder84/dsh-anycli/releases/tag/v'
+
+/** The same choice the 插件 page makes for its 更新 button, so the two never disagree. */
+function offeredVersion(list: VersionList): string | undefined {
+  if (list.status !== 'listed') return undefined
+  return list.versions.find(
+    (version) =>
+      version.bundle && version.incompatible === undefined && version.deprecated === undefined && !version.prerelease,
+  )?.version
 }
 
 /**
- * Compare two `x.y.z` versions; anything else (a development build, a prerelease) is never newer.
- * @param candidate - the version that may be newer.
- * @param current - the running version.
- * @returns whether `candidate` is strictly newer.
+ * Ask the plugin manager which version is installed and whether a newer one can be installed.
+ * @param manager - the host's plugin manager.
+ * @returns the status; without `update` when there is none or the registry could not be read.
  */
-export function isNewerVersion(candidate: string, current: string): boolean {
-  const next = parseVersion(candidate)
-  const now = parseVersion(current)
-  if (!next || !now) return false
-  const index = next.findIndex((part, i) => part !== now[i])
-  return index !== -1 && (next[index] ?? 0) > (now[index] ?? 0)
-}
-
-function readRelease(body: unknown): { readonly tag: string; readonly url: string } | undefined {
-  if (typeof body !== 'object' || body === null) return undefined
-  const tag = 'tag_name' in body ? body.tag_name : undefined
-  const url = 'html_url' in body ? body.html_url : undefined
-  if (typeof tag !== 'string') return undefined
-  // Only follow a link that stays on this repository's release pages.
-  const page = typeof url === 'string' && url.startsWith(RELEASE_PAGE_PREFIX) ? url : `${RELEASE_PAGE_PREFIX}tag/${tag}`
-  return { tag, url: page }
-}
-
-/**
- * Look up the latest release and report it when it is newer than `current`.
- * @param fetchFn - the fetch to use.
- * @param current - the running version.
- * @returns the newer release, or undefined when there is none or the check failed.
- */
-export async function checkForUpdate(fetchFn: Fetch, current: string): Promise<LatestRelease | undefined> {
-  // A development build has nothing to compare with, so it never asks.
-  if (!parseVersion(current)) return undefined
+export async function readPluginStatus(manager: PluginManager): Promise<PluginStatus> {
   try {
-    const response = await fetchFn(LATEST_RELEASE_API, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-    })
-    if (!response.ok) return undefined
-    const release = readRelease(await response.json())
-    if (!release || !isNewerVersion(release.tag, current)) return undefined
-    return { version: release.tag.replace(/^v/, ''), url: release.url }
+    const bundles = await manager.listBundles({ names: [PACKAGE_NAME] })
+    const own = bundles.ok ? bundles.value.find((bundle) => bundle.name === PACKAGE_NAME) : undefined
+    if (own?.version === undefined) return {}
+    const installed = own.version
+    if (own.update !== 'registry') return { installed }
+    const answer = await manager.listVersions(PACKAGE_NAME, {})
+    const version = answer.ok ? offeredVersion(answer.value) : undefined
+    return version === undefined
+      ? { installed }
+      : { installed, update: { version, url: `${RELEASE_PAGE_PREFIX}${version}` } }
   } catch (_error: unknown) {
-    // Offline, rate-limited, timed out or blocked: nothing the user can act on here, so the
-    // version pill simply stays as it is.
-    return undefined
+    // The host went away mid-call: nothing the user can act on here, and the next check asks again.
+    return {}
   }
 }
 
-/**
- * Share one check per page load, so reopening the settings page does not ask GitHub again
- * (its unauthenticated limit is 60 requests an hour).
- * @param fetchFn - the fetch to use.
- * @param current - the running version.
- * @returns a function resolving to the newer release, if any.
- */
-export function createUpdateChecker(fetchFn: Fetch, current: string): () => Promise<LatestRelease | undefined> {
-  let pending: Promise<LatestRelease | undefined> | undefined
-  return () => {
-    pending ??= checkForUpdate(fetchFn, current)
-    return pending
+/** Reads the plugin's status through whichever plugin manager is up. */
+export interface PluginUpdates {
+  /** Use this plugin manager until the returned function is called. */
+  attach(manager: PluginManager): () => void
+  /** Empty while no plugin manager is attached. */
+  readonly read: ReadPluginStatus
+}
+
+/** @returns a reader with no plugin manager attached yet. */
+export function createPluginUpdates(): PluginUpdates {
+  let manager: PluginManager | undefined
+  return {
+    attach: (next) => {
+      manager = next
+      return () => {
+        manager = undefined
+      }
+    },
+    read: () => (manager === undefined ? Promise.resolve({}) : readPluginStatus(manager)),
   }
+}
+
+/** The parts of the harness's client context this needs. */
+export interface PluginManagerContext {
+  inject(
+    deps: ['remote', 'remote.pluginManager'],
+    apply: (child: {
+      readonly remote?: { readonly pluginManager?: PluginManager }
+      effect(run: () => () => void, label?: string): void
+    }) => void,
+  ): void
+}
+
+/**
+ * Run something for as long as the host's plugin manager is up. It arrives after this plugin and
+ * can come and go with the connection.
+ * @param ctx - the plugin's client context.
+ * @param run - started with the plugin manager; returns what stops it.
+ */
+export function followPluginManager(ctx: PluginManagerContext, run: (manager: PluginManager) => () => void): void {
+  ctx.inject(['remote', 'remote.pluginManager'], (child) => {
+    child.effect(() => {
+      const manager = child.remote?.pluginManager
+      return manager === undefined ? () => undefined : run(manager)
+    }, 'anycli: plugin manager')
+  })
 }

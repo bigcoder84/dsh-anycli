@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PluginStatus } from '../../src/client/update-check.ts'
 import { PLUGIN_VERSION, SETTINGS_ABOUT_STYLES, SettingsAbout } from '../../src/client/settings-about.tsx'
 
 afterEach(() => {
@@ -43,36 +44,43 @@ describe('SettingsAbout', () => {
     expect(link.getAttribute('rel')).toBe('noreferrer')
   })
 
-  it('turns the version pill into a link to a newer release', async () => {
-    const url = 'https://github.com/bigcoder84/dsh-anycli/releases/tag/v1.0.2'
-    const { container } = render(<SettingsAbout checkUpdate={() => Promise.resolve({ version: '1.0.2', url })} />)
-    const link = await screen.findByRole('link', { name: '有新版本 v1.0.2，查看更新说明' })
+  it('shows the version the 插件 page shows, which a stale local build would not', async () => {
+    render(<SettingsAbout readStatus={() => Promise.resolve({ installed: '1.0.5' })} />)
+    expect((await screen.findByText('v1.0.5')).parentElement?.textContent).toBe('版本v1.0.5')
+    expect(screen.queryByRole('link', { name: /有新版本/ })).toBeNull()
+  })
+
+  it('turns the version pill into a link to a newer version', async () => {
+    const url = 'https://github.com/bigcoder84/dsh-anycli/releases/tag/v1.0.6'
+    const status = { installed: '1.0.5', update: { version: '1.0.6', url } }
+    const { container } = render(<SettingsAbout readStatus={() => Promise.resolve(status)} />)
+    const link = await screen.findByRole('link', { name: '有新版本 v1.0.6，查看更新说明' })
     expect(link.getAttribute('href')).toBe(url)
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toBe('noreferrer')
     expect(link.getAttribute('title')).toBeNull()
-    expect(link.textContent).toBe('版本开发版↑ v1.0.2')
+    expect(link.textContent).toBe('版本v1.0.5↑ v1.0.6')
     expect(container.querySelectorAll('.dsh-anycli-about-pill')).toHaveLength(2)
   })
 
-  it('keeps the plain version pill when there is no newer release', async () => {
-    const checkUpdate = vi.fn(() => Promise.resolve(undefined))
-    render(<SettingsAbout checkUpdate={checkUpdate} />)
+  it('keeps its own version while the plugin manager has not answered', async () => {
+    const readStatus = vi.fn(() => Promise.resolve({}))
+    render(<SettingsAbout readStatus={readStatus} />)
     await waitFor(() => {
-      expect(checkUpdate).toHaveBeenCalled()
+      expect(readStatus).toHaveBeenCalled()
     })
     expect(screen.queryByRole('link', { name: /有新版本/ })).toBeNull()
     expect(screen.getByText('开发版').parentElement?.tagName).toBe('SPAN')
   })
 
   it('ignores an answer that arrives after the page closed', async () => {
-    let resolve: (value: undefined) => void = () => undefined
-    const pending = new Promise<undefined>((done) => {
+    let resolve: (value: PluginStatus) => void = () => undefined
+    const pending = new Promise<PluginStatus>((done) => {
       resolve = done
     })
-    const { unmount } = render(<SettingsAbout checkUpdate={() => pending} />)
+    const { unmount } = render(<SettingsAbout readStatus={() => pending} />)
     unmount()
-    resolve(undefined)
-    await expect(pending).resolves.toBeUndefined()
+    resolve({ installed: '1.0.5' })
+    await expect(pending).resolves.toEqual({ installed: '1.0.5' })
   })
 })

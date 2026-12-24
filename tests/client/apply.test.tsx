@@ -14,6 +14,8 @@ import type { DirectorySelection, DirectoryState } from '../../src/client/choice
 import { apply, inject } from '../../src/client/index.tsx'
 import type { ModeApi } from '../../src/client/mode-api.ts'
 import type { SessionRowValues } from '../../src/client/provider-marks.ts'
+import type { PluginManager, PluginManagerContext, ReadPluginStatus } from '../../src/client/update-check.ts'
+import type { UpdateNotice } from '../../src/client/update-notice.ts'
 import { MODE_ROUTE_PREFIX } from '../../src/constants.ts'
 import { createStore } from '../fixtures/client-store.ts'
 import type { TestStore } from '../fixtures/client-store.ts'
@@ -42,6 +44,8 @@ interface Harness {
   /** Every registration in call order; `slots` alone cannot hold two entries sharing an id. */
   readonly registrations: Registration[]
   readonly injected: (readonly string[])[]
+  /** What each `inject` runs once its services are up, by the services' names. */
+  readonly pending: Map<string, unknown>
   subagent: unknown
 }
 
@@ -73,6 +77,7 @@ function harness(state: DirectoryState = CLI_STATE, result: () => Promise<Select
     slots,
     registrations,
     injected: [],
+    pending: new Map(),
     subagent: undefined,
   }
   apply({
@@ -80,8 +85,9 @@ function harness(state: DirectoryState = CLI_STATE, result: () => Promise<Select
       effects.push(run)
     },
     // The terminal entry and add-to-chat have their own tests; here only their requests are recorded.
-    inject: (deps) => {
+    inject: (deps: readonly string[], run: unknown) => {
       h.injected.push(deps)
+      h.pending.set(deps.join(), run)
       return undefined
     },
     slots: {
@@ -146,11 +152,17 @@ describe('apply', () => {
     ])
   })
 
-  it('defers the plugin page, the picker\'s shortcut and teamwork, the terminal entry, the files default, the 变更 page, startup scripts, 新建 Worktree and "添加到对话" until their services are available', () => {
+  it('defers the update check, the plugin page, the picker\'s shortcut and teamwork, the terminal entry, the files default, the 变更 page, startup scripts, 新建 Worktree and "添加到对话" until their services are available', () => {
     const h = harness()
-    // The plugin page, the picker's services and "添加到对话" are not switchable; the others
+    // The update check, the plugin page, the picker's services and "添加到对话" are not switchable; the others
     // wait on their switches, which start out on.
-    const always = [['pluginNavigation'], ['remote', 'remote.agentTeams'], ['shortcuts'], ['contextMenus']]
+    const always = [
+      ['remote', 'remote.pluginManager'],
+      ['pluginNavigation'],
+      ['remote', 'remote.agentTeams'],
+      ['shortcuts'],
+      ['contextMenus'],
+    ]
     expect(h.injected).toEqual(always)
     const disposers = h.effects.map((run) => run())
     expect(h.injected).toEqual([
@@ -162,6 +174,31 @@ describe('apply', () => {
       ['sidebarRight', 'webTerminals'],
     ])
     for (const dispose of disposers) dispose()
+  })
+
+  it('shows what the plugin manager offers in the picker and the settings page, until it goes away', async () => {
+    const h = harness()
+    const { updateNotice } = registered(h, 'dsh-anycli.picker').options.inject('s1') as { updateNotice: UpdateNotice }
+    const { readPluginStatus } = h.registrations
+      .find(({ options }) => options.name === 'settings.section')
+      ?.options.inject('') as { readPluginStatus: ReadPluginStatus }
+    expect(updateNotice.getSnapshot()).toEqual({ phase: 'hidden' })
+    const pluginManager: PluginManager = {
+      listBundles: async () => ({ ok: true, value: [{ name: 'dsh-anycli', version: '1.0.4', update: 'registry' }] }),
+      listVersions: async () => ({
+        ok: true,
+        value: { status: 'listed', versions: [{ version: '1.0.5', prerelease: false, bundle: true }] },
+      }),
+    }
+    const disposers: (() => void)[] = []
+    const up = h.pending.get('remote,remote.pluginManager') as Parameters<PluginManagerContext['inject']>[1]
+    up({ remote: { pluginManager }, effect: (run) => disposers.push(run()) })
+    await vi.waitFor(() => {
+      expect(updateNotice.getSnapshot()).toEqual({ phase: 'available', current: '1.0.4', latest: '1.0.5' })
+    })
+    await expect(readPluginStatus()).resolves.toMatchObject({ installed: '1.0.4', update: { version: '1.0.5' } })
+    for (const dispose of disposers) dispose()
+    await expect(readPluginStatus()).resolves.toEqual({})
   })
 
   it('installs its styles and removes them on dispose', () => {
