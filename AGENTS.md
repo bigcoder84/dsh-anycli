@@ -36,7 +36,7 @@ DSH 插件：把外部 agent CLI（Claude Code、Codex、OpenCode 等）通过 A
 - **相对导入带 `.ts` 扩展名**：`import { x } from './foo.ts'`。
 - **语言**：代码注释用英文；面向用户的文字（错误信息、界面文案）用中文。
 - **注释写「为什么」**：说明约束、时序和取舍，不复述代码在做什么。
-- **错误**：交给宿主的错误抛 `LlmError(message, code)`，并带上 `{ cause }`；`catch` 的参数写成 `error: unknown`。不要写空的 `catch`，有意忽略的错误要在函数体里注释原因。
+- **错误**：交给宿主的错误抛 `LlmError(message, code)`，并带上 `{ cause }`；插件自己的错误码（`CLI_*`）用 `src/cli-error.ts` 的 `cliError`；`catch` 的参数写成 `error: unknown`。不要写空的 `catch`，有意忽略的错误要在函数体里注释原因。
 - **常量**：超时、限制、文案等提成具名常量放在文件顶部。
 
 ## 模块与体量
@@ -57,11 +57,13 @@ lint 强制的上限：源码单文件 500 行、测试单文件 800 行（都�
 | `src/session/` | `CliSession` 的协作对象：启动（cli-startup）、连接（connect）、回合队列（turn-queue）、`/compact` 的命令列表、独占回合和结果提示（compaction）、工具镜像（tool-mirror、drive-tool）、权限队列（permission-queue）、CLI 提问（cli-questions）、模型（model-state）、读取 step（read-step）、结束原因（outcomes）、CLI 预测的下一句话（prompt-suggestion） |
 | `src/user-prompts.ts`、`src/elicitation.ts` | 代表 CLI 问用户：权限请求交给审批服务，提问交给提问服务；ACP 表单提问和 DSH 提问卡片之间的转换 |
 | `src/stdio-transport.ts`、`src/transport.ts` | ACP 传输：子进程和协议细节 |
-| `src/session-registry.ts`、`src/adapter.ts`、`src/cli-tool.ts` | 会话注册、作为模型提供方接入、镜像工具 |
+| `src/session-registry.ts`、`src/adapter.ts`、`src/cli-tool.ts`、`src/cli-tool-source.ts` | 会话注册、作为模型提供方接入、镜像工具，以及只让 CLI 会话看到镜像工具 |
+| `src/cli-error.ts` | 带插件自己错误码的 `LlmError` |
 | `src/web-routes.ts` | 把插件的全部路由挂到宿主的 webServer 上（没有 webServer 时不挂） |
 | `src/suggestion-route.ts`、`src/suggestion-settings.ts`、`src/client/suggestion/` | 输入框的下一句建议：读取 CLI 预测的接口和开关（开关存插件目录，关闭时新启动的 CLI 带上不生成的环境变量）；浏览器端在输入框卡片里显示暗纹、按 Tab 填入 |
 | `src/compact-command.ts` | CLI 会话里的 `/compact`：只给 CLI 会话注册、覆盖 DSH 自己的同名命令，作为下一条消息交给 CLI 压缩 |
 | `src/client/` | 浏览器端 UI：CLI 切换器、模型菜单、图标 |
+| `src/client/update-check.ts`、`src/client/update-notice.ts` | 新版本提醒：向 DSH 的插件管理器查询，和「插件」页用同一条规则，不直接问 GitHub 或 npm |
 | `src/usage/`、`src/client/usage/` | 额度圆环（Claude / Codex 订阅额度）的 Node 端和浏览器端，独立的包：只经由各自的 `index.ts` 对外，两端只共享 `src/constants.ts` 里的路由名（`pnpm arch` 强制） |
 
 ### 新增一个 CLI

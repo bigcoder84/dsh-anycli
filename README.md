@@ -20,7 +20,7 @@
 
 ## 快速开始
 
-需要 DSH `>=0.2.2-rc.1 <0.3.0`，以及已安装并登录的 CLI。
+需要 DSH `>=0.3.0-rc.4 <0.5.0`，以及已安装并登录的 CLI。
 
 1. 点 DSH 左侧栏的「插件」，再点右上角「添加插件」，输入 `dsh-anycli`，点「安装」。
 2. 提示“请重启 DSH 加载它”时，Cmd+Q 完全退出再打开，不要点“立即启用”，否则新旧代码混在一个进程里会启动失败。
@@ -255,7 +255,7 @@ DSH 设置里的「AnyCLI 设置」可以调整模型选择器里 CLI 的顺序�
 - 「界面交互」页签可分别关闭：右侧栏默认打开工作区文件、右侧栏的变更页、右侧栏紧凑页签、会话顶部的终端按钮、会话顶部的启动脚本、项目右键新建 Worktree、输入框里的下一句建议（见[下一句建议](#下一句建议)）。
 - 「额度圆环」页签控制侧边栏的 Claude / Codex 额度圆环，见上文[额度圆环](#额度圆环)。
 - 「版本记录」页签一个版本一页，翻页查看每个版本改了什么，当前运行的版本会标出来。
-- 有新版本时，标题旁的版本号会变成新版本的链接，模型弹窗底部也会提示，按钮上出现小圆点：「去更新」打开 DSH「插件」页里 dsh-anycli 的详情页，在那里点「更新」（DSH 打不开插件页时改为提示去左侧栏「插件」更新），「稍后」跳过这个版本。新版本以 GitHub 上最新的 Release 为准；插件启动时查一次，之后每 2 小时加 0～15 分钟随机偏移再查。
+- 有新版本时，标题旁的版本号会变成新版本的链接，模型弹窗底部也会提示，按钮上出现小圆点：「去更新」打开 DSH「插件」页里 dsh-anycli 的详情页，在那里点「更新」（DSH 打不开插件页时改为提示去左侧栏「插件」更新），「稍后」跳过这个版本。有没有新版本以「插件」页为准，查的是同一个 npm 源，所以提醒的版本在那里一定能更新；从本地目录安装的不检查、不提醒。插件启动时查一次，之后每 2 小时加 0～15 分钟随机偏移再查，打开弹窗时如果正在提醒也会再确认一次。
 - CodeBuddy CLI 尚未用真实账号验证，默认关闭，需要时在这里打开。
 - CLI 列表来自插件配置里的全部 CLI，开着关着都会列出；DeepSeek 这一行来自打开过的会话，第一次使用前先打开任一会话。
 - 下载图标按 CLI 的不同做不同的事，每行只有这一个图标（下载中变成取消，失败后变成重试）：
@@ -504,7 +504,7 @@ MIT。`src/stdio-transport.ts` 改编自 DSH 的 `subagent-acp`（同为 MIT）�
 [coverage-link]: https://codecov.io/gh/bigcoder84/dsh-anycli
 [license-shield]: https://img.shields.io/github/license/bigcoder84/dsh-anycli?color=white&labelColor=black&style=flat-square
 [license-link]: ./LICENSE
-[dsh-shield]: https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.1%20%3C0.3.0-4d6bfe?labelColor=black&style=flat-square
+[dsh-shield]: https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.4%20%3C0.5.0-4d6bfe?labelColor=black&style=flat-square
 [stars-shield]: https://img.shields.io/github/stars/bigcoder84/dsh-anycli?color=ffcb47&labelColor=black&style=flat-square
 [forks-shield]: https://img.shields.io/github/forks/bigcoder84/dsh-anycli?color=8ae8ff&labelColor=black&style=flat-square
 [issues-shield]: https://img.shields.io/github/issues/bigcoder84/dsh-anycli?color=ff80eb&labelColor=black&style=flat-square
