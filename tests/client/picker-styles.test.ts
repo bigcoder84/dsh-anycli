@@ -22,21 +22,27 @@ const displayOf = (id: string): string => {
   return getComputedStyle(node).display
 }
 
-function composer(picker: string): void {
+const bare = (html: string): string => html
+
+function composer(picker: string, wrapSeat: (html: string) => string = bare): void {
   document.head.innerHTML = `<style>${PICKER_STYLES}</style>`
   document.body.innerHTML = `
 <div data-composer-card>
   <div data-slot="conversation.input.right">${picker}</div>
-  <div id="native" data-slot="conversation.input.model"><button type="button">DeepSeek</button></div>
+  ${wrapSeat('<div id="native" data-slot="conversation.input.model" style="display: contents"><button type="button">DeepSeek</button></div>')}
   <button id="access" type="button" aria-label="访问模式：完全权限">完全权限</button>
 </div>`
 }
 
 describe('PICKER_STYLES', () => {
-  it("hides the harness's model seat only beside the picker", () => {
-    composer('')
+  // DSH 0.4 puts the seat in an element of its own; 0.3 renders it right beside the picker's slot.
+  it.each([
+    ['beside the slot', bare],
+    ['inside a wrapper', (html: string) => `<div class="model" style="display: contents">${html}</div>`],
+  ])("hides the harness's model seat only when the picker is there, %s", (_shape, wrapSeat) => {
+    composer('', wrapSeat)
     expect(displayOf('native')).not.toBe('none')
-    composer(`<span class="${classes.PICKER_CLASS}"><button type="button">GPT</button></span>`)
+    composer(`<span class="${classes.PICKER_CLASS}"><button type="button">GPT</button></span>`, wrapSeat)
     expect(displayOf('native')).toBe('none')
   })
 

@@ -54,7 +54,8 @@ const EASE = 'cubic-bezier(0.3, 0.7, 0.3, 1)'
 const THUMB = PICKER_THUMB_SIZE
 
 // The picker takes the seat of the harness's own model control on every session, so that
-// control is hidden beside it; the anchors set \`display: contents\` inline, hence \`!important\`.
+// control is hidden in any composer that has the picker, however deep the harness nests it (0.4
+// wraps it, 0.3 does not); the anchors set \`display: contents\` inline, hence \`!important\`.
 // On a CLI session the harness's access control steps aside too: it is DSH's stance for the
 // sessions DSH runs, and never decides what a CLI may do. A CLI that reports its own modes has
 // them in the picker, and the button flags one without the usual approvals; the access mode
@@ -70,7 +71,7 @@ const ON_CLI_CONVERSATION = ':has(> [data-slot="conversation.header"]):has([data
 const PRESET_LABEL = ':has(> [data-icon="dsw-icon-agent-preset-outline-regular"])'
 
 export const PICKER_STYLES = `
-[data-slot="conversation.input.right"]:has(.${P}) + [data-slot="conversation.input.model"] { display: none !important; }
+[data-composer-card]:has(.${P}) [data-slot="conversation.input.model"] { display: none !important; }
 [data-composer-card]:has([data-cli-session]) [aria-label^="访问模式"] { display: none !important; }
 ${ON_CLI_COMPOSER} [data-slot="conversation.hero.agentPreset"] { display: none !important; }
 ${ON_CLI_CONVERSATION} [data-slot="conversation.session.header.actions"] ${PRESET_LABEL} { display: none !important; }
